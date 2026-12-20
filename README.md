@@ -18,6 +18,45 @@ cupom, entrega por bairro, acompanhamento e painel do lojista.
 - Pix, cartão e dinheiro com troco; pedido salvo com código e
   acompanhamento por código + telefone; envio opcional pelo WhatsApp
 
+**Vender mais (padrão Goomer / Anota AI / Brendi / InstaDelivery)**
+- Oferta do dia com contagem regressiva e preço riscado; selos
+  "Mais vendido", "Novo" e "Veggie" nos cards
+- "Complete seu pedido" no carrinho (bebidas, acompanhamentos e
+  sobremesa em 1 toque) e repetir o último pedido pelo telefone
+- Fidelidade: cashback (%) ou pontos por real, saldo por telefone,
+  ganho na entrega e uso como desconto no checkout
+- Agendamento de pedido dentro do horário de funcionamento
+- Modo mesa por QR Code (`?mesa=7`): sem taxa, pedido marcado com a mesa
+- Carrinho que persiste ao voltar ("você deixou itens no carrinho") e
+  lista de carrinhos abandonados com recuperação pelo WhatsApp
+- Avaliação com estrelas após a entrega, média no painel
+
+**Marketing e rastreamento (Meta Ads)**
+- Aba **Marketing** no painel: Meta Pixel ID, Google Tag Manager e GA4
+  com ligar/desligar e validação. Sem ID válido, nenhum script externo
+  carrega; com ID, o script oficial é injetado e o funil dispara
+  `PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`,
+  `Purchase` (valor em BRL) e `Contact` (clique no WhatsApp)
+- Painel "Eventos disparados" para testar sem abrir o Gerenciador de
+  Eventos, funil de conversão visual e gerador de link de campanha
+  com UTM pronto para colar no anúncio
+- UTM (`utm_source/medium/campaign`) e `fbclid` capturados da URL,
+  anexados ao pedido como origem (Meta Ads, Instagram, Google, direto)
+  e reportados em pedidos/receita por origem
+
+**Operação (padrão Consumer / MenuAqui / Hubt)**
+- **KDS Cozinha**: fila em cards grandes, timer com cor de urgência,
+  alerta visual e sonoro opcional para pedido novo
+- **PDV balcão/telefone/mesa** lançando no mesmo fluxo e estoque
+- Entregadores com atribuição ao pedido, nome no acompanhamento do
+  cliente e relatório de entregas/taxas
+- Comanda para impressão em cupom térmico, aceite automático
+- Ficha técnica/CMV: custo por produto, margem, alerta de margem baixa
+- Caixa do turno: abertura, sangria/suprimento, fechamento conferindo
+  por forma de pagamento
+- Canal de origem do pedido (cardápio, WhatsApp, iFood, balcão,
+  telefone, mesa) com filtro e relatório
+
 **Área do lojista (admin)**
 - Dashboard com vendas do dia, ticket médio, alertas de estoque,
   mais vendidos e gráfico de 7 dias
@@ -84,6 +123,17 @@ não de telas:
   cartão online se o cliente quiser sair do "pagar na entrega".
 - **Notificações**: WhatsApp oficial (API) para confirmação e mudança de
   status, em vez do link `wa.me`.
+- **Rastreamento server-side**: a **API de Conversões da Meta** é o passo
+  seguinte ao Pixel do navegador — ela envia o `Purchase` pelo servidor
+  (mais confiável com bloqueadores/iOS) e exige um **token guardado no
+  servidor**, nunca no navegador. Por isso esta demo não coleta token:
+  ela demonstra o Pixel e o funil; em produção, o token vive em variável
+  de ambiente do backend e o evento sai da API junto da confirmação do
+  pedido, com o mesmo `event_id` do navegador para deduplicar.
+- **iFood e marketplaces**: integração oficial via API do iFood (pedidos
+  caindo no mesmo painel/KDS, cardápio sincronizado) — na demo, pedidos
+  de outros canais são lançados pelo PDV para a operação enxergar tudo
+  junto, sem fingir integração que não existe.
 - **Operação**: domínio próprio, backups, logs e rotina de reset apenas
   no ambiente de demonstração.
 
@@ -92,5 +142,18 @@ não de telas:
 Next.js (App Router) · TypeScript · Tailwind CSS · estado local tipado
 com seed versionado (`src/lib/seed.ts`).
 
+## Como ligar o Meta Pixel (para anunciar)
+
+1. No **Gerenciador de Eventos** da Meta, abra sua fonte de dados
+   (pixel) e copie o **ID do pixel** (só números).
+2. No painel da loja, aba **Marketing**, cole o ID, ligue a chave e salve.
+3. Navegue pela loja e faça um pedido de teste: os eventos aparecem no
+   painel "Eventos disparados" e, com o ID real, também no Gerenciador
+   de Eventos — aí o Gerenciador de Anúncios consegue otimizar para
+   compra e montar públicos de quem viu o cardápio e não comprou.
+4. Para saber de qual anúncio veio cada pedido, gere o link na aba
+   Marketing (com UTM) e cole esse link no anúncio.
+
 > Empresa, pessoas, preços e pedidos são fictícios. Sem depoimentos,
-> avaliações ou números inventados como prova social.
+> avaliações ou números inventados como prova social. A base do funil
+> exibida na aba Marketing é demonstrativa e rotulada como tal.

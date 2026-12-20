@@ -40,6 +40,8 @@ function order(partial: Partial<Order> & Pick<Order, "code" | "createdAt" | "ite
     address: "Rua Exemplo, 123 — Centro (demo)",
     payment: "pix",
     demo: true,
+    channel: "cardapio",
+    origin: { label: "Direto" },
     ...partial,
     subtotal,
     discount,
@@ -59,6 +61,7 @@ export function buildSeed(): AppState {
     { id: "cat-combos", name: "Combos", order: 2, active: true },
     { id: "cat-acomp", name: "Acompanhamentos", order: 3, active: true },
     { id: "cat-bebidas", name: "Bebidas", order: 4, active: true },
+    { id: "cat-sobremesas", name: "Sobremesas", order: 5, active: true },
   ];
 
   const extras = [
@@ -86,7 +89,25 @@ export function buildSeed(): AppState {
     { id: "p-shake", name: "Milkshake de Chocolate", description: "Cremoso, feito na hora, 400ml.", price: 18.9, promoPrice: null, categoryId: "cat-bebidas", image: img("photo-1572490122747-3968b75cc699"), stock: 15, minStock: 6, active: true, featured: false, extraIds: [], meatPoint: false },
     { id: "p-suco", name: "Suco Natural de Laranja", description: "Feito na hora, 400ml, sem açúcar adicionado.", price: 12.9, promoPrice: null, categoryId: "cat-bebidas", image: img("photo-1600271886742-f049cd451bba"), stock: 18, minStock: 6, active: true, featured: false, extraIds: [], meatPoint: false },
     { id: "p-refri", name: "Refrigerante Lata", description: "Coca-Cola, Guaraná ou Sprite, 350ml gelado. Informe o sabor na observação.", price: 6.9, promoPrice: null, categoryId: "cat-bebidas", image: img("photo-1554866585-cd94860890b7"), stock: 60, minStock: 15, active: true, featured: false, extraIds: [], meatPoint: false },
+    { id: "p-brownie", name: "Brownie com Sorvete", description: "Brownie de chocolate meio amargo quentinho com bola de sorvete de creme.", price: 16.9, promoPrice: 13.9, categoryId: "cat-sobremesas", image: img("photo-1606313564200-e75d5e30476c"), stock: 14, minStock: 5, active: true, featured: false, extraIds: [], meatPoint: false },
   ];
+
+  // Ficha técnica (custo p/ CMV), selos e oferta do dia
+  const costs: Record<string, number> = {
+    "p-classico": 11.5, "p-smash": 13.9, "p-bacon": 15.2, "p-frango": 10.8,
+    "p-veggie": 9.4, "p-costela": 19.5, "p-combo-brasa": 16.9, "p-combo-casal": 31.5,
+    "p-fritas": 5.2, "p-aneis": 5.8, "p-nuggets": 8.9, "p-shake": 7.6,
+    "p-suco": 4.9, "p-refri": 2.8, "p-brownie": 8.9,
+  };
+  const badges: Record<string, ("mais-vendido" | "novo" | "veggie")[]> = {
+    "p-classico": ["mais-vendido"], "p-smash": ["mais-vendido"], "p-costela": ["novo"],
+    "p-veggie": ["veggie"], "p-brownie": ["novo"],
+  };
+  for (const prod of products as any[]) {
+    prod.cost = costs[prod.id] ?? Math.round(prod.price * 0.45 * 100) / 100;
+    prod.badges = badges[prod.id] ?? [];
+    prod.offerOfDay = prod.id === "p-smash" || prod.id === "p-brownie";
+  }
 
   const zones = [
     { id: "z-centro", name: "Centro e bairros próximos", fee: 5, minOrder: 20, eta: "35–50 min", active: true },
@@ -100,17 +121,21 @@ export function buildSeed(): AppState {
   ];
 
   const orders: Order[] = [
-    order({ code: "BB-DEMO01", createdAt: at(0, 19, 12), status: "novo", customerName: "Mariana (demo)", phone: "44999990001", payment: "pix", items: [item("p-combo-brasa", "Combo Brasa", 39.9, 1), item("p-shake", "Milkshake de Chocolate", 18.9, 1)] }),
-    order({ code: "BB-DEMO02", createdAt: at(0, 18, 40), status: "preparando", customerName: "Carlos (demo)", phone: "44999990002", payment: "cartao", items: [item("p-smash", "Smash Duplo", 29.9, 2, [{ name: "Bacon extra", price: 6 }]), item("p-refri", "Refrigerante Lata", 6.9, 2)] }),
-    order({ code: "BB-DEMO03", createdAt: at(0, 12, 5), status: "entregue", customerName: "Juliana (demo)", phone: "44999990003", mode: "retirada", payment: "dinheiro", changeFor: 50, items: [item("p-classico", "Brasa Clássico", 26.9, 1), item("p-fritas", "Fritas Rústicas", 16.9, 1)] }),
-    order({ code: "BB-DEMO04", createdAt: at(1, 20, 18), status: "entregue", customerName: "Rafael (demo)", phone: "44999990004", payment: "pix", couponCode: "BRASA10", discount: 6.49, items: [item("p-combo-casal", "Combo Casal", 64.9, 1)] }),
+    order({ code: "BB-DEMO01", channel: "cardapio", origin: { source: "meta", medium: "cpc", campaign: "combo-fim-de-semana", label: "Meta Ads" }, acceptedAt: at(0, 19, 13), createdAt: at(0, 19, 12), status: "novo", customerName: "Mariana (demo)", phone: "44999990001", payment: "pix", items: [item("p-combo-brasa", "Combo Brasa", 39.9, 1), item("p-shake", "Milkshake de Chocolate", 18.9, 1)] }),
+    order({ code: "BB-DEMO02", channel: "cardapio", origin: { source: "instagram", medium: "social", label: "Instagram" }, acceptedAt: at(0, 18, 42), createdAt: at(0, 18, 40), status: "preparando", customerName: "Carlos (demo)", phone: "44999990002", payment: "cartao", items: [item("p-smash", "Smash Duplo", 29.9, 2, [{ name: "Bacon extra", price: 6 }]), item("p-refri", "Refrigerante Lata", 6.9, 2)] }),
+    order({ code: "BB-DEMO03", channel: "balcao", origin: { label: "Balcão" }, rating: { stars: 5, comment: "Atendimento rápido! (demo)", at: at(0, 13, 0) }, cashbackEarned: 2.19, cashbackCredited: true, createdAt: at(0, 12, 5), status: "entregue", customerName: "Juliana (demo)", phone: "44999990003", mode: "retirada", payment: "dinheiro", changeFor: 50, items: [item("p-classico", "Brasa Clássico", 26.9, 1), item("p-fritas", "Fritas Rústicas", 16.9, 1)] }),
+    order({ code: "BB-DEMO04", channel: "cardapio", origin: { source: "meta", medium: "cpc", campaign: "combo-casal", label: "Meta Ads" }, driverId: "drv-1", driverName: "Lucas (demo)", rating: { stars: 5, at: at(1, 21, 30) }, cashbackEarned: 2.92, cashbackCredited: true, createdAt: at(1, 20, 18), status: "entregue", customerName: "Rafael (demo)", phone: "44999990004", payment: "pix", couponCode: "BRASA10", discount: 6.49, items: [item("p-combo-casal", "Combo Casal", 64.9, 1)] }),
     order({ code: "BB-DEMO05", createdAt: at(1, 19, 2), status: "cancelado", customerName: "Beatriz (demo)", phone: "44999990005", payment: "pix", obs: "Cancelado a pedido do cliente (demo).", items: [item("p-bacon", "Bacon da Casa", 34.9, 1)] }),
-    order({ code: "BB-DEMO06", createdAt: at(2, 21, 30), status: "entregue", customerName: "Mariana (demo)", phone: "44999990001", payment: "cartao", items: [item("p-costela", "Costela Defumada", 38.9, 1), item("p-aneis", "Anéis de Cebola", 15.9, 1), item("p-suco", "Suco Natural de Laranja", 12.9, 2)] }),
-    order({ code: "BB-DEMO07", createdAt: at(3, 19, 45), status: "entregue", customerName: "Diego (demo)", phone: "44999990006", payment: "pix", items: [item("p-combo-brasa", "Combo Brasa", 39.9, 2)] }),
-    order({ code: "BB-DEMO08", createdAt: at(4, 20, 10), status: "entregue", customerName: "Fernanda (demo)", phone: "44999990007", mode: "retirada", payment: "pix", items: [item("p-frango", "Frango Crocante", 27.9, 1), item("p-nuggets", "Nuggets da Casa (8 un.)", 19.9, 1)] }),
-    order({ code: "BB-DEMO09", createdAt: at(5, 18, 55), status: "entregue", customerName: "Carlos (demo)", phone: "44999990002", payment: "dinheiro", changeFor: 100, fee: 7, zoneName: "Zona Norte (Jardins e região)", items: [item("p-smash", "Smash Duplo", 29.9, 1), item("p-fritas", "Fritas Rústicas", 16.9, 1), item("p-refri", "Refrigerante Lata", 6.9, 1)] }),
-    order({ code: "BB-DEMO10", createdAt: at(6, 20, 40), status: "entregue", customerName: "Juliana (demo)", phone: "44999990003", payment: "pix", couponCode: "PRIMEIROPEDIDO", discount: 8, items: [item("p-combo-casal", "Combo Casal", 64.9, 1), item("p-shake", "Milkshake de Chocolate", 18.9, 2)] }),
+    order({ code: "BB-DEMO06", channel: "whatsapp", origin: { source: "whatsapp", label: "WhatsApp" }, driverId: "drv-2", driverName: "Paulo (demo)", cashbackUsed: 3, cashbackEarned: 3.39, cashbackCredited: true, rating: { stars: 4, comment: "Muito bom, só demorou um pouco. (demo)", at: at(2, 22, 40) }, createdAt: at(2, 21, 30), status: "entregue", customerName: "Mariana (demo)", phone: "44999990001", payment: "cartao", items: [item("p-costela", "Costela Defumada", 38.9, 1), item("p-aneis", "Anéis de Cebola", 15.9, 1), item("p-suco", "Suco Natural de Laranja", 12.9, 2)] }),
+    order({ code: "BB-DEMO07", channel: "ifood", origin: { source: "ifood", label: "iFood" }, driverId: "drv-1", driverName: "Lucas (demo)", createdAt: at(3, 19, 45), status: "entregue", customerName: "Diego (demo)", phone: "44999990006", payment: "pix", items: [item("p-combo-brasa", "Combo Brasa", 39.9, 2)] }),
+    order({ code: "BB-DEMO08", channel: "telefone", origin: { label: "Telefone" }, createdAt: at(4, 20, 10), status: "entregue", customerName: "Fernanda (demo)", phone: "44999990007", mode: "retirada", payment: "pix", items: [item("p-frango", "Frango Crocante", 27.9, 1), item("p-nuggets", "Nuggets da Casa (8 un.)", 19.9, 1)] }),
+    order({ code: "BB-DEMO09", channel: "cardapio", origin: { source: "google", medium: "cpc", campaign: "hamburgueria-douradina", label: "Google" }, driverId: "drv-2", driverName: "Paulo (demo)", createdAt: at(5, 18, 55), status: "entregue", customerName: "Carlos (demo)", phone: "44999990002", payment: "dinheiro", changeFor: 100, fee: 7, zoneName: "Zona Norte (Jardins e região)", items: [item("p-smash", "Smash Duplo", 29.9, 1), item("p-fritas", "Fritas Rústicas", 16.9, 1), item("p-refri", "Refrigerante Lata", 6.9, 1)] }),
+    order({ code: "BB-DEMO10", channel: "cardapio", origin: { source: "meta", medium: "cpc", campaign: "primeiro-pedido", label: "Meta Ads" }, driverId: "drv-1", driverName: "Lucas (demo)", createdAt: at(6, 20, 40), status: "entregue", customerName: "Juliana (demo)", phone: "44999990003", payment: "pix", couponCode: "PRIMEIROPEDIDO", discount: 8, items: [item("p-combo-casal", "Combo Casal", 64.9, 1), item("p-shake", "Milkshake de Chocolate", 18.9, 2)] }),
+    order({ code: "BB-DEMO11", channel: "mesa", origin: { label: "Mesa (QR)" }, mode: "mesa", tableNumber: 7, fee: 0, createdAt: at(0, 19, 32), status: "preparando", acceptedAt: at(0, 19, 33), customerName: "Mesa 7 (demo)", phone: "44999990010", payment: "cartao", items: [item("p-bacon", "Bacon da Casa", 34.9, 2), item("p-refri", "Refrigerante Lata", 6.9, 2)] }),
+    order({ code: "BB-DEMO12", channel: "cardapio", origin: { source: "instagram", medium: "social", campaign: "stories-sexta", label: "Instagram" }, createdAt: at(0, 17, 5), status: "confirmado", scheduledFor: at(0, 21, 0), customerName: "Thiago (demo)", phone: "44999990011", payment: "pix", obs: "Pedido agendado (demo).", items: [item("p-combo-brasa", "Combo Brasa", 39.9, 1), item("p-brownie", "Brownie com Sorvete", 13.9, 1)] }),
   ];
+  // Custo dos itens (CMV) nos pedidos de exemplo
+  for (const o of orders) for (const i of o.items) i.cost = costs[i.productId] ?? 0;
 
   const movements = [
     { id: "mv-1", productId: "p-classico", productName: "Brasa Clássico", type: "entrada" as const, qty: 30, reason: "Produção do dia (demo)", createdAt: at(1, 16, 0) },
@@ -119,7 +144,7 @@ export function buildSeed(): AppState {
   ];
 
   return {
-    version: 1,
+    version: 2,
     categories,
     extras,
     products,
@@ -127,6 +152,37 @@ export function buildSeed(): AppState {
     zones,
     orders,
     movements,
+    drivers: [
+      { id: "drv-1", name: "Lucas (demo)", phone: "44999990021", vehicle: "Moto CG 160", active: true },
+      { id: "drv-2", name: "Paulo (demo)", phone: "44999990022", vehicle: "Moto Biz 125", active: true },
+    ],
+    loyalty: [
+      { phone: "44999990001", name: "Mariana (demo)", balance: 6.4, points: 128, updatedAt: at(2, 21, 40) },
+      { phone: "44999990003", name: "Juliana (demo)", balance: 2.19, points: 44, updatedAt: at(0, 12, 30) },
+      { phone: "44999990002", name: "Carlos (demo)", balance: 4.1, points: 82, updatedAt: at(5, 19, 30) },
+    ],
+    events: [
+      { id: "ev-seed-1", name: "PageView", detail: "Visita de exemplo (demo)", createdAt: at(0, 19, 10), demo: true },
+      { id: "ev-seed-2", name: "AddToCart", value: 39.9, detail: "Combo Brasa (demo)", createdAt: at(0, 19, 11), demo: true },
+      { id: "ev-seed-3", name: "Purchase", value: 63.8, detail: "Pedido BB-DEMO01 (demo)", createdAt: at(0, 19, 12), demo: true },
+    ],
+    abandonedCarts: [
+      { id: "ab-1", name: "Renata (demo)", phone: "44999990031", summary: "1× Smash Duplo, 1× Refrigerante Lata", total: 36.8, originLabel: "Meta Ads", updatedAt: at(0, 18, 22), demo: true },
+      { id: "ab-2", name: "Felipe (demo)", phone: "44999990032", summary: "2× Brasa Clássico", total: 53.8, originLabel: "Instagram", updatedAt: at(1, 20, 5), demo: true },
+    ],
+    cashSessions: [
+      {
+        id: "cx-1",
+        openedAt: at(0, 17, 45),
+        openingAmount: 150,
+        movements: [
+          { id: "cxm-1", type: "suprimento", amount: 50, reason: "Troco extra (demo)", at: at(0, 18, 30) },
+          { id: "cxm-2", type: "sangria", amount: 100, reason: "Depósito parcial (demo)", at: at(0, 19, 0) },
+        ],
+        demo: true,
+      },
+    ],
+    funnelSeed: { visits: 412, carts: 168, checkouts: 121, purchases: 96 },
     settings: {
       storeName: "Brasa Burger",
       whatsapp: "5544999999999",
@@ -147,6 +203,10 @@ export function buildSeed(): AppState {
       pickupEnabled: true,
       etaDefault: "35–50 min",
       minOrderDefault: 20,
+      autoAccept: false,
+      marketing: { pixelId: "", pixelEnabled: false, gtmId: "", gtmEnabled: false, ga4Id: "", ga4Enabled: false },
+      loyalty: { enabled: true, mode: "cashback", cashbackPercent: 5, pointsPerReal: 1, pointValue: 0.1 },
+      offer: { enabled: true, title: "Oferta do dia", endsAtTime: "23:30" },
     },
   };
 }

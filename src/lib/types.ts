@@ -20,6 +20,8 @@ export interface Extra {
   active: boolean;
 }
 
+export type ProductBadge = "mais-vendido" | "novo" | "veggie";
+
 export interface Product {
   id: string;
   name: string;
@@ -34,6 +36,10 @@ export interface Product {
   featured: boolean;
   extraIds: string[];
   meatPoint: boolean;
+  /** Ficha técnica enxuta: custo unitário para CMV/margem. */
+  cost?: number;
+  badges?: ProductBadge[];
+  offerOfDay?: boolean;
 }
 
 export interface Coupon {
@@ -66,10 +72,32 @@ export interface OrderItem {
   productId: string;
   name: string;
   unitPrice: number;
+  /** Custo unitário no momento do pedido (CMV). */
+  cost?: number;
   qty: number;
   extras: OrderItemExtra[];
   point?: string;
   obs?: string;
+}
+
+export type OrderChannel = "cardapio" | "whatsapp" | "ifood" | "balcao" | "telefone" | "mesa";
+
+export const CHANNEL_LABEL: Record<OrderChannel, string> = {
+  cardapio: "Cardápio online",
+  whatsapp: "WhatsApp",
+  ifood: "iFood",
+  balcao: "Balcão",
+  telefone: "Telefone",
+  mesa: "Mesa (QR)",
+};
+
+export interface OrderOrigin {
+  source?: string;
+  medium?: string;
+  campaign?: string;
+  fbclid?: string;
+  /** Rótulo amigável derivado: Meta Ads, Instagram, Google, Direto… */
+  label: string;
 }
 
 export interface Order {
@@ -78,7 +106,7 @@ export interface Order {
   createdAt: string; // ISO
   customerName: string;
   phone: string;
-  mode: "entrega" | "retirada";
+  mode: "entrega" | "retirada" | "mesa";
   zoneId?: string;
   zoneName?: string;
   address?: string;
@@ -93,6 +121,18 @@ export interface Order {
   couponCode?: string;
   status: OrderStatus;
   demo?: boolean;
+  channel?: OrderChannel;
+  origin?: OrderOrigin;
+  tableNumber?: number;
+  scheduledFor?: string; // ISO
+  acceptedAt?: string; // ISO — base do timer da cozinha (KDS)
+  driverId?: string;
+  driverName?: string;
+  cashbackUsed?: number;
+  cashbackEarned?: number;
+  pointsEarned?: number;
+  cashbackCredited?: boolean;
+  rating?: { stars: number; comment?: string; at: string };
 }
 
 export type MovementType = "entrada" | "saida" | "ajuste" | "pedido" | "cancelamento";
@@ -114,6 +154,26 @@ export interface DayHours {
   closed: boolean;
 }
 
+export interface MarketingSettings {
+  pixelId: string;
+  pixelEnabled: boolean;
+  gtmId: string;
+  gtmEnabled: boolean;
+  ga4Id: string;
+  ga4Enabled: boolean;
+}
+
+export interface LoyaltySettings {
+  enabled: boolean;
+  mode: "cashback" | "pontos";
+  /** % do valor dos itens que volta como saldo. */
+  cashbackPercent: number;
+  /** Pontos ganhos por real gasto (modo pontos). */
+  pointsPerReal: number;
+  /** Valor de cada ponto ao usar como desconto, em reais. */
+  pointValue: number;
+}
+
 export interface Settings {
   storeName: string;
   whatsapp: string;
@@ -126,6 +186,65 @@ export interface Settings {
   pickupEnabled: boolean;
   etaDefault: string;
   minOrderDefault: number;
+  autoAccept: boolean;
+  marketing: MarketingSettings;
+  loyalty: LoyaltySettings;
+  offer: { enabled: boolean; title: string; endsAtTime: string };
+}
+
+export interface Driver {
+  id: string;
+  name: string;
+  phone: string;
+  vehicle: string;
+  active: boolean;
+}
+
+export interface LoyaltyAccount {
+  phone: string;
+  name: string;
+  /** Saldo de cashback em reais. */
+  balance: number;
+  points: number;
+  updatedAt: string;
+}
+
+export interface TrackEvent {
+  id: string;
+  name: string;
+  value?: number;
+  detail?: string;
+  createdAt: string;
+  demo?: boolean;
+}
+
+export interface AbandonedCart {
+  id: string;
+  name: string;
+  phone: string;
+  summary: string;
+  total: number;
+  originLabel?: string;
+  updatedAt: string;
+  demo?: boolean;
+}
+
+export interface CashMovement {
+  id: string;
+  type: "sangria" | "suprimento";
+  amount: number;
+  reason: string;
+  at: string;
+}
+
+export interface CashSession {
+  id: string;
+  openedAt: string;
+  closedAt?: string;
+  openingAmount: number;
+  movements: CashMovement[];
+  closingNote?: string;
+  demo?: boolean;
 }
 
 export interface AppState {
@@ -138,6 +257,13 @@ export interface AppState {
   orders: Order[];
   movements: StockMovement[];
   settings: Settings;
+  drivers: Driver[];
+  loyalty: LoyaltyAccount[];
+  events: TrackEvent[];
+  abandonedCarts: AbandonedCart[];
+  cashSessions: CashSession[];
+  /** Base demonstrativa do funil (rotulada na UI), somada aos eventos reais da sessão. */
+  funnelSeed: { visits: number; carts: number; checkouts: number; purchases: number };
 }
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
@@ -188,4 +314,20 @@ export function todayHoursLabel(settings: Settings, now = new Date()): string {
   const today = settings.hours[now.getDay()];
   if (!today || today.closed) return "Fechado hoje";
   return `Hoje: ${today.open} às ${today.close}`;
+}
+
+export const BADGE_LABEL: Record<ProductBadge, string> = {
+  "mais-vendido": "🔥 Mais vendido",
+  novo: "✨ Novo",
+  veggie: "🌱 Veggie",
+};
+
+export function productMargin(p: Product): number | null {
+  const price = productPrice(p);
+  if (!p.cost || price <= 0) return null;
+  return ((price - p.cost) / price) * 100;
+}
+
+export function orderCost(order: Order): number {
+  return order.items.reduce((s, i) => s + (i.cost ?? 0) * i.qty, 0);
 }
