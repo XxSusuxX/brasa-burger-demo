@@ -33,6 +33,8 @@ interface GoogleIdApi {
     callback: (response: GoogleCredentialResponse) => void;
     auto_select?: boolean;
     cancel_on_tap_outside?: boolean;
+    ux_mode?: "popup" | "redirect";
+    login_uri?: string;
   }) => void;
   renderButton: (
     parent: HTMLElement,
@@ -122,6 +124,12 @@ export async function renderGoogleButton(
     client_id: clientId,
     auto_select: false,
     cancel_on_tap_outside: true,
+    // Redirect em vez de popup: popup é bloqueado por muitos navegadores
+    // (erro GSI_LOGGER "Failed to open popup window"). No redirect, o
+    // Google faz POST do ID token para /api/auth/google, que devolve o
+    // cliente logado para a loja.
+    ux_mode: "redirect",
+    login_uri: `${window.location.origin}/api/auth/google`,
     callback: (response) => {
       const profile = response.credential
         ? decodeGoogleCredential(response.credential)

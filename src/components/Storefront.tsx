@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { currentAccount, defaultAddress, toggleFavorite } from "@/lib/account";
+import { currentAccount, defaultAddress, toggleFavorite, upsertAccountAndLogin } from "@/lib/account";
 import { captureOrigin } from "@/lib/tracking";
 import type { Order, OrderOrigin, Product } from "@/lib/types";
 import { isStoreOpen, money, productPrice, todayHoursLabel, uid } from "@/lib/types";
@@ -78,6 +78,34 @@ export default function Storefront({
           setCart(parsed);
           setRestoredCart(true);
         }
+      }
+    } catch { /* ignore */ }
+    // Retorno do login Google (redirect): perfil vem em cookie de curta duração
+    try {
+      const match = document.cookie.match(/(?:^|; )brasa_google_profile=([^;]*)/);
+      if (match) {
+        document.cookie = "brasa_google_profile=; Max-Age=0; Path=/; SameSite=Lax";
+        const profile = JSON.parse(decodeURIComponent(match[1])) as {
+          sub: string; name: string; email: string; picture?: string;
+        };
+        if (profile?.sub && profile?.email) {
+          update((draft) => {
+            upsertAccountAndLogin(draft, {
+              name: profile.name,
+              email: profile.email,
+              phone: "",
+              photo: profile.picture,
+              provider: "google",
+              googleSub: profile.sub,
+            });
+            return draft;
+          });
+          toast(`Bem-vindo(a), ${profile.name.split(" ")[0]}!`);
+          setView("conta");
+        }
+      }
+      if (params.get("login") === "erro") {
+        toast("Não consegui concluir o login com o Google. Tenta de novo.");
       }
     } catch { /* ignore */ }
     if (!pageViewSent.current) {
