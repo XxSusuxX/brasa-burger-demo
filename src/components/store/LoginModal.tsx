@@ -193,7 +193,12 @@ export default function LoginModal({
   );
 }
 
-/** Botão "Entrar com Google" reutilizável (home, conta e checkout). */
+/**
+ * Botão "Entrar com Google" reutilizável (home, conta e pedidos).
+ * Com Client ID real, desenha o botão oficial do Google direto no lugar
+ * (login em 1 toque, sem modal no meio); sem Client ID, abre o modal
+ * com o seletor demonstrativo.
+ */
 export function GoogleLoginButton({
   onClick,
   className = "",
@@ -203,6 +208,47 @@ export function GoogleLoginButton({
   className?: string;
   label?: string;
 }) {
+  const { state, update } = useStore();
+  const clientId = resolveGoogleClientId(state.settings.googleClientId);
+  const googleReal = isValidGoogleClientId(clientId);
+  const btnRef = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!googleReal || !btnRef.current) return;
+    let cancelled = false;
+    renderGoogleButton(
+      clientId,
+      btnRef.current,
+      (profile) => {
+        if (cancelled) return;
+        update((draft) => {
+          upsertAccountAndLogin(draft, {
+            name: profile.name,
+            email: profile.email,
+            phone: "",
+            photo: profile.picture,
+            provider: "google",
+            googleSub: profile.sub,
+          });
+          return draft;
+        });
+      },
+      () => !cancelled && setFailed(true),
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [googleReal, clientId]);
+
+  if (googleReal && !failed) {
+    return (
+      <div className={className}>
+        <div ref={btnRef} className="flex min-h-[44px] justify-center sm:justify-start" />
+      </div>
+    );
+  }
   return (
     <button
       onClick={onClick}
