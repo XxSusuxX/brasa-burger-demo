@@ -103,10 +103,19 @@ export function buildSeed(): AppState {
     "p-classico": ["mais-vendido"], "p-smash": ["mais-vendido"], "p-costela": ["novo"],
     "p-veggie": ["veggie"], "p-brownie": ["novo"],
   };
+  const nutrition: Record<string, [number, number]> = {
+    "p-classico": [720, 20], "p-smash": [810, 18], "p-bacon": [860, 22],
+    "p-frango": [640, 20], "p-veggie": [520, 18], "p-costela": [910, 25],
+    "p-combo-brasa": [1080, 25], "p-combo-casal": [1740, 30], "p-fritas": [420, 12],
+    "p-aneis": [380, 12], "p-nuggets": [460, 14], "p-shake": [540, 8],
+    "p-suco": [160, 5], "p-refri": [150, 2], "p-brownie": [480, 10],
+  };
   for (const prod of products as any[]) {
     prod.cost = costs[prod.id] ?? Math.round(prod.price * 0.45 * 100) / 100;
     prod.badges = badges[prod.id] ?? [];
     prod.offerOfDay = prod.id === "p-smash" || prod.id === "p-brownie";
+    prod.kcal = nutrition[prod.id]?.[0];
+    prod.prepMinutes = nutrition[prod.id]?.[1];
   }
 
   const zones = [
@@ -121,12 +130,12 @@ export function buildSeed(): AppState {
   ];
 
   const orders: Order[] = [
-    order({ code: "BB-DEMO01", channel: "cardapio", origin: { source: "meta", medium: "cpc", campaign: "combo-fim-de-semana", label: "Meta Ads" }, acceptedAt: at(0, 19, 13), createdAt: at(0, 19, 12), status: "novo", customerName: "Mariana (demo)", phone: "44999990001", payment: "pix", items: [item("p-combo-brasa", "Combo Brasa", 39.9, 1), item("p-shake", "Milkshake de Chocolate", 18.9, 1)] }),
+    order({ code: "BB-DEMO01", channel: "cardapio", origin: { source: "meta", medium: "cpc", campaign: "combo-fim-de-semana", label: "Meta Ads" }, acceptedAt: at(0, 19, 13), createdAt: at(0, 19, 12), status: "novo", customerName: "Mariana (demo)", phone: "44999990001", customerId: "acc-mariana", payment: "pix", items: [item("p-combo-brasa", "Combo Brasa", 39.9, 1), item("p-shake", "Milkshake de Chocolate", 18.9, 1)] }),
     order({ code: "BB-DEMO02", channel: "cardapio", origin: { source: "instagram", medium: "social", label: "Instagram" }, acceptedAt: at(0, 18, 42), createdAt: at(0, 18, 40), status: "preparando", customerName: "Carlos (demo)", phone: "44999990002", payment: "cartao", items: [item("p-smash", "Smash Duplo", 29.9, 2, [{ name: "Bacon extra", price: 6 }]), item("p-refri", "Refrigerante Lata", 6.9, 2)] }),
     order({ code: "BB-DEMO03", channel: "balcao", origin: { label: "Balcão" }, rating: { stars: 5, comment: "Atendimento rápido! (demo)", at: at(0, 13, 0) }, cashbackEarned: 2.19, cashbackCredited: true, createdAt: at(0, 12, 5), status: "entregue", customerName: "Juliana (demo)", phone: "44999990003", mode: "retirada", payment: "dinheiro", changeFor: 50, items: [item("p-classico", "Brasa Clássico", 26.9, 1), item("p-fritas", "Fritas Rústicas", 16.9, 1)] }),
     order({ code: "BB-DEMO04", channel: "cardapio", origin: { source: "meta", medium: "cpc", campaign: "combo-casal", label: "Meta Ads" }, driverId: "drv-1", driverName: "Lucas (demo)", rating: { stars: 5, at: at(1, 21, 30) }, cashbackEarned: 2.92, cashbackCredited: true, createdAt: at(1, 20, 18), status: "entregue", customerName: "Rafael (demo)", phone: "44999990004", payment: "pix", couponCode: "BRASA10", discount: 6.49, items: [item("p-combo-casal", "Combo Casal", 64.9, 1)] }),
     order({ code: "BB-DEMO05", createdAt: at(1, 19, 2), status: "cancelado", customerName: "Beatriz (demo)", phone: "44999990005", payment: "pix", obs: "Cancelado a pedido do cliente (demo).", items: [item("p-bacon", "Bacon da Casa", 34.9, 1)] }),
-    order({ code: "BB-DEMO06", channel: "whatsapp", origin: { source: "whatsapp", label: "WhatsApp" }, driverId: "drv-2", driverName: "Paulo (demo)", cashbackUsed: 3, cashbackEarned: 3.39, cashbackCredited: true, rating: { stars: 4, comment: "Muito bom, só demorou um pouco. (demo)", at: at(2, 22, 40) }, createdAt: at(2, 21, 30), status: "entregue", customerName: "Mariana (demo)", phone: "44999990001", payment: "cartao", items: [item("p-costela", "Costela Defumada", 38.9, 1), item("p-aneis", "Anéis de Cebola", 15.9, 1), item("p-suco", "Suco Natural de Laranja", 12.9, 2)] }),
+    order({ code: "BB-DEMO06", channel: "whatsapp", origin: { source: "whatsapp", label: "WhatsApp" }, driverId: "drv-2", driverName: "Paulo (demo)", cashbackUsed: 3, cashbackEarned: 3.39, cashbackCredited: true, rating: { stars: 4, comment: "Muito bom, só demorou um pouco. (demo)", at: at(2, 22, 40) }, createdAt: at(2, 21, 30), status: "entregue", customerName: "Mariana (demo)", phone: "44999990001", customerId: "acc-mariana", payment: "cartao", items: [item("p-costela", "Costela Defumada", 38.9, 1), item("p-aneis", "Anéis de Cebola", 15.9, 1), item("p-suco", "Suco Natural de Laranja", 12.9, 2)] }),
     order({ code: "BB-DEMO07", channel: "ifood", origin: { source: "ifood", label: "iFood" }, driverId: "drv-1", driverName: "Lucas (demo)", createdAt: at(3, 19, 45), status: "entregue", customerName: "Diego (demo)", phone: "44999990006", payment: "pix", items: [item("p-combo-brasa", "Combo Brasa", 39.9, 2)] }),
     order({ code: "BB-DEMO08", channel: "telefone", origin: { label: "Telefone" }, createdAt: at(4, 20, 10), status: "entregue", customerName: "Fernanda (demo)", phone: "44999990007", mode: "retirada", payment: "pix", items: [item("p-frango", "Frango Crocante", 27.9, 1), item("p-nuggets", "Nuggets da Casa (8 un.)", 19.9, 1)] }),
     order({ code: "BB-DEMO09", channel: "cardapio", origin: { source: "google", medium: "cpc", campaign: "hamburgueria-douradina", label: "Google" }, driverId: "drv-2", driverName: "Paulo (demo)", createdAt: at(5, 18, 55), status: "entregue", customerName: "Carlos (demo)", phone: "44999990002", payment: "dinheiro", changeFor: 100, fee: 7, zoneName: "Zona Norte (Jardins e região)", items: [item("p-smash", "Smash Duplo", 29.9, 1), item("p-fritas", "Fritas Rústicas", 16.9, 1), item("p-refri", "Refrigerante Lata", 6.9, 1)] }),
@@ -144,7 +153,7 @@ export function buildSeed(): AppState {
   ];
 
   return {
-    version: 2,
+    version: 3,
     categories,
     extras,
     products,
@@ -182,6 +191,34 @@ export function buildSeed(): AppState {
         demo: true,
       },
     ],
+    accounts: [
+      {
+        id: "acc-mariana", name: "Mariana (demo)", email: "mariana@exemplo.com",
+        phone: "44999990001", provider: "google-demo" as const, demo: true,
+        createdAt: at(30, 19, 0), favoriteProductIds: ["p-combo-brasa", "p-shake"],
+        addresses: [
+          { id: "addr-mariana-casa", label: "Casa", street: "Rua Exemplo", number: "123", district: "Centro", complement: "Casa 2", reference: "Portão laranja (demo)", zoneId: "z-centro", isDefault: true },
+          { id: "addr-mariana-trabalho", label: "Trabalho", street: "Av. Principal", number: "890", district: "Jardim Norte", complement: "Sala 4", zoneId: "z-norte", isDefault: false },
+        ],
+      },
+      {
+        id: "acc-carlos", name: "Carlos (demo)", email: "carlos@exemplo.com",
+        phone: "44999990002", provider: "google-demo" as const, demo: true,
+        createdAt: at(45, 20, 0), favoriteProductIds: ["p-smash"],
+        addresses: [
+          { id: "addr-carlos-casa", label: "Casa", street: "Rua das Flores", number: "45", district: "Jardim Norte", reference: "Perto da praça (demo)", zoneId: "z-norte", isDefault: true },
+        ],
+      },
+      {
+        id: "acc-juliana", name: "Juliana (demo)", email: "juliana@exemplo.com",
+        phone: "44999990003", provider: "google-demo" as const, demo: true,
+        createdAt: at(20, 12, 0), favoriteProductIds: ["p-classico", "p-brownie"],
+        addresses: [
+          { id: "addr-juliana-casa", label: "Casa", street: "Rua do Comércio", number: "210", district: "Centro", zoneId: "z-centro", isDefault: true },
+        ],
+      },
+    ],
+    sessionCustomerId: null,
     funnelSeed: { visits: 412, carts: 168, checkouts: 121, purchases: 96 },
     settings: {
       storeName: "Brasa Burger",
@@ -204,6 +241,7 @@ export function buildSeed(): AppState {
       etaDefault: "35–50 min",
       minOrderDefault: 20,
       autoAccept: false,
+      googleClientId: "",
       marketing: { pixelId: "", pixelEnabled: false, gtmId: "", gtmEnabled: false, ga4Id: "", ga4Enabled: false },
       loyalty: { enabled: true, mode: "cashback", cashbackPercent: 5, pointsPerReal: 1, pointValue: 0.1 },
       offer: { enabled: true, title: "Oferta do dia", endsAtTime: "23:30" },

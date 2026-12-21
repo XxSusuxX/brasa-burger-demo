@@ -52,10 +52,10 @@ function loadInitial(): AppState {
   return buildSeed();
 }
 
-/** Traz estados salvos de versões anteriores para o formato v2 sem apagar a demo do visitante. */
+/** Traz estados salvos de versões anteriores para o formato v3 sem apagar a demo do visitante. */
 function migrate(parsed: AppState): AppState {
   const seed = buildSeed();
-  const state: AppState = { ...seed, ...parsed, version: 2 };
+  const state: AppState = { ...seed, ...parsed, version: 3 };
   state.settings = {
     ...seed.settings,
     ...parsed.settings,
@@ -69,11 +69,17 @@ function migrate(parsed: AppState): AppState {
   state.abandonedCarts = parsed.abandonedCarts ?? seed.abandonedCarts;
   state.cashSessions = parsed.cashSessions ?? seed.cashSessions;
   state.funnelSeed = parsed.funnelSeed ?? seed.funnelSeed;
+  state.accounts = parsed.accounts ?? seed.accounts;
+  state.sessionCustomerId = parsed.sessionCustomerId ?? null;
+  if (state.sessionCustomerId && !state.accounts.some((a) => a.id === state.sessionCustomerId))
+    state.sessionCustomerId = null;
   for (const product of state.products) {
     const seedProduct = seed.products.find((x) => x.id === product.id);
     if (product.cost == null) product.cost = seedProduct?.cost ?? Math.round(product.price * 45) / 100;
     if (!product.badges) product.badges = seedProduct?.badges ?? [];
     if (product.offerOfDay == null) product.offerOfDay = seedProduct?.offerOfDay ?? false;
+    if (product.kcal == null) product.kcal = seedProduct?.kcal;
+    if (product.prepMinutes == null) product.prepMinutes = seedProduct?.prepMinutes;
   }
   for (const order of state.orders) {
     if (!order.channel) order.channel = order.mode === "mesa" ? "mesa" : "cardapio";
@@ -177,6 +183,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             (c) => c.code.toUpperCase() === order.couponCode!.toUpperCase(),
           );
           if (coupon) coupon.usedCount += 1;
+        }
+        // Pedido de cliente logado: mantém telefone/nome da conta em dia
+        if (order.customerId) {
+          const account = draft.accounts.find((a) => a.id === order.customerId);
+          if (account) {
+            if (!account.phone) account.phone = order.phone.replace(/\D/g, "");
+            if (order.customerName.trim()) account.name = order.customerName.trim();
+          }
         }
         draft.orders.unshift(order);
         return draft;

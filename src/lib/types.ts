@@ -40,6 +40,9 @@ export interface Product {
   cost?: number;
   badges?: ProductBadge[];
   offerOfDay?: boolean;
+  /** Atributos exibidos no card/detalhe (produto fictício da demo). */
+  kcal?: number;
+  prepMinutes?: number;
 }
 
 export interface Coupon {
@@ -133,6 +136,54 @@ export interface Order {
   pointsEarned?: number;
   cashbackCredited?: boolean;
   rating?: { stars: number; comment?: string; at: string };
+  /** Conta do cliente logado que fez o pedido (histórico sem guardar código). */
+  customerId?: string;
+  addressId?: string;
+}
+
+export interface SavedAddress {
+  id: string;
+  label: string; // Casa, Trabalho…
+  street: string;
+  number: string;
+  district: string;
+  complement?: string;
+  reference?: string;
+  zoneId?: string;
+  isDefault: boolean;
+}
+
+export type AccountProvider = "google" | "google-demo" | "cadastro";
+
+export interface CustomerAccount {
+  id: string;
+  name: string;
+  email: string;
+  phone: string; // só dígitos, pode nascer vazio no login Google real
+  photo?: string;
+  provider: AccountProvider;
+  googleSub?: string;
+  addresses: SavedAddress[];
+  favoriteProductIds: string[];
+  createdAt: string;
+  demo?: boolean;
+}
+
+export function formatAddress(a: SavedAddress): string {
+  return [
+    `${a.street}, ${a.number}`,
+    a.district,
+    a.complement,
+    a.reference ? `Ref.: ${a.reference}` : undefined,
+  ]
+    .filter(Boolean)
+    .join(" — ");
+}
+
+export function initialsOf(name: string): string {
+  const parts = name.replace(/\(demo\)/gi, "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
 export type MovementType = "entrada" | "saida" | "ajuste" | "pedido" | "cancelamento";
@@ -187,6 +238,8 @@ export interface Settings {
   etaDefault: string;
   minOrderDefault: number;
   autoAccept: boolean;
+  /** Client ID do Google Identity Services; vazio = login demonstrativo. */
+  googleClientId: string;
   marketing: MarketingSettings;
   loyalty: LoyaltySettings;
   offer: { enabled: boolean; title: string; endsAtTime: string };
@@ -262,6 +315,8 @@ export interface AppState {
   events: TrackEvent[];
   abandonedCarts: AbandonedCart[];
   cashSessions: CashSession[];
+  accounts: CustomerAccount[];
+  sessionCustomerId: string | null;
   /** Base demonstrativa do funil (rotulada na UI), somada aos eventos reais da sessão. */
   funnelSeed: { visits: number; carts: number; checkouts: number; purchases: number };
 }
@@ -317,9 +372,9 @@ export function todayHoursLabel(settings: Settings, now = new Date()): string {
 }
 
 export const BADGE_LABEL: Record<ProductBadge, string> = {
-  "mais-vendido": "🔥 Mais vendido",
-  novo: "✨ Novo",
-  veggie: "🌱 Veggie",
+  "mais-vendido": "Mais vendido",
+  novo: "Novo",
+  veggie: "Veggie",
 };
 
 export function productMargin(p: Product): number | null {
