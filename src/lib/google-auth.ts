@@ -21,6 +21,8 @@ export interface GoogleProfile {
   name: string;
   email: string;
   picture?: string;
+  /** Claim email_verified do ID token: e-mail já confirmado pelo Google. */
+  emailVerified?: boolean;
 }
 
 interface GoogleCredentialResponse {
@@ -99,6 +101,7 @@ export function decodeGoogleCredential(credential: string): GoogleProfile | null
       name: typeof data.name === "string" && data.name ? data.name : data.email,
       email: data.email,
       picture: typeof data.picture === "string" ? data.picture : undefined,
+      emailVerified: data.email_verified === true || data.email_verified === "true",
     };
   } catch {
     return null;

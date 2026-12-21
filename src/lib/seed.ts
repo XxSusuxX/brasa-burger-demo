@@ -153,7 +153,7 @@ export function buildSeed(): AppState {
   ];
 
   return {
-    version: 3,
+    version: 4,
     categories,
     extras,
     products,
@@ -194,27 +194,27 @@ export function buildSeed(): AppState {
     accounts: [
       {
         id: "acc-mariana", name: "Mariana (demo)", email: "mariana@exemplo.com",
-        phone: "44999990001", provider: "google-demo" as const, demo: true,
+        phone: "44999990001", provider: "google-demo" as const, demo: true, emailVerified: true, emailVerifiedVia: "demo" as const, phoneVerified: true, termsAcceptedAt: at(30, 19, 0), registrationCompletedAt: at(30, 19, 0),
         createdAt: at(30, 19, 0), favoriteProductIds: ["p-combo-brasa", "p-shake"],
         addresses: [
-          { id: "addr-mariana-casa", label: "Casa", street: "Rua Exemplo", number: "123", district: "Centro", complement: "Casa 2", reference: "Portão laranja (demo)", zoneId: "z-centro", isDefault: true },
-          { id: "addr-mariana-trabalho", label: "Trabalho", street: "Av. Principal", number: "890", district: "Jardim Norte", complement: "Sala 4", zoneId: "z-norte", isDefault: false },
+          { id: "addr-mariana-casa", label: "Casa", cep: "87485000", street: "Rua Exemplo", number: "123", district: "Centro", city: "Douradina", uf: "PR", complement: "Casa 2", reference: "Portão laranja (demo)", zoneId: "z-centro", isDefault: true },
+          { id: "addr-mariana-trabalho", label: "Trabalho", cep: "87485000", street: "Av. Principal", number: "890", district: "Jardim Norte", city: "Douradina", uf: "PR", complement: "Sala 4", zoneId: "z-norte", isDefault: false },
         ],
       },
       {
         id: "acc-carlos", name: "Carlos (demo)", email: "carlos@exemplo.com",
-        phone: "44999990002", provider: "google-demo" as const, demo: true,
+        phone: "44999990002", provider: "google-demo" as const, demo: true, emailVerified: true, emailVerifiedVia: "demo" as const, phoneVerified: true, termsAcceptedAt: at(30, 19, 0), registrationCompletedAt: at(30, 19, 0),
         createdAt: at(45, 20, 0), favoriteProductIds: ["p-smash"],
         addresses: [
-          { id: "addr-carlos-casa", label: "Casa", street: "Rua das Flores", number: "45", district: "Jardim Norte", reference: "Perto da praça (demo)", zoneId: "z-norte", isDefault: true },
+          { id: "addr-carlos-casa", label: "Casa", cep: "87485000", street: "Rua das Flores", number: "45", district: "Jardim Norte", city: "Douradina", uf: "PR", reference: "Perto da praça (demo)", zoneId: "z-norte", isDefault: true },
         ],
       },
       {
         id: "acc-juliana", name: "Juliana (demo)", email: "juliana@exemplo.com",
-        phone: "44999990003", provider: "google-demo" as const, demo: true,
+        phone: "44999990003", provider: "google-demo" as const, demo: true, emailVerified: true, emailVerifiedVia: "demo" as const, phoneVerified: true, termsAcceptedAt: at(30, 19, 0), registrationCompletedAt: at(30, 19, 0),
         createdAt: at(20, 12, 0), favoriteProductIds: ["p-classico", "p-brownie"],
         addresses: [
-          { id: "addr-juliana-casa", label: "Casa", street: "Rua do Comércio", number: "210", district: "Centro", zoneId: "z-centro", isDefault: true },
+          { id: "addr-juliana-casa", label: "Casa", cep: "87485000", street: "Rua do Comércio", number: "210", district: "Centro", city: "Douradina", uf: "PR", zoneId: "z-centro", isDefault: true },
         ],
       },
     ],
