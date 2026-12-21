@@ -1128,10 +1128,10 @@ function CartDrawer({
                     className="flex items-center gap-2.5 rounded-2xl bg-panel2 p-2.5 text-left transition hover:border hover:border-brasa"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.image} alt={p.name} loading="lazy" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
+                    <img src={p.image} alt={p.name} loading="lazy" className="h-10 w-10 shrink-0 rounded-xl object-cover" />
                     <span className="min-w-0 flex-1">
-                      <strong className="block truncate text-sm">{p.name}</strong>
-                      <span className="text-sm font-bold text-brasa2">+ {money(productPrice(p))}</span>
+                      <strong className="block text-[13px] leading-tight line-clamp-2">{p.name}</strong>
+                      <span className="whitespace-nowrap text-sm font-bold text-brasa2">+ {money(productPrice(p))}</span>
                     </span>
                     <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brasa font-black text-[#1c1005]">+</span>
                   </button>

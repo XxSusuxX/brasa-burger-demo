@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Storefront from "@/components/Storefront";
 import Admin from "@/components/Admin";
 import { Toast, useToast } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { isStoreOpen } from "@/lib/types";
+import { ensureTrackingScripts } from "@/lib/tracking";
 
 type View = "loja" | "admin";
 
@@ -14,6 +15,11 @@ export default function Page() {
   const [toastMessage, toast] = useToast();
   const { state, ready } = useStore();
   const open = isStoreOpen(state.settings);
+
+  // Pixel/GTM/GA4: injeta os scripts oficiais assim que um ID válido é salvo e ligado
+  useEffect(() => {
+    if (ready) ensureTrackingScripts(state.settings.marketing);
+  }, [ready, state.settings.marketing]);
 
   const goAdmin = () => {
     setView("admin");
@@ -47,7 +53,7 @@ export default function Page() {
             </span>
             <button
               onClick={goStore}
-              className={`rounded-full px-4 py-2 font-bold transition ${
+              className={`whitespace-nowrap rounded-full px-3 py-2 text-sm font-bold transition sm:px-4 sm:text-base ${
                 view === "loja" ? "bg-brasa text-[#1c1005]" : "text-sand hover:text-cream"
               }`}
             >
@@ -55,7 +61,7 @@ export default function Page() {
             </button>
             <button
               onClick={goAdmin}
-              className={`rounded-full px-4 py-2 font-bold transition ${
+              className={`whitespace-nowrap rounded-full px-3 py-2 text-sm font-bold transition sm:px-4 sm:text-base ${
                 view === "admin" ? "bg-brasa text-[#1c1005]" : "text-sand hover:text-cream"
               }`}
             >

@@ -677,7 +677,7 @@ img{width:260px;height:260px;margin:16px auto;display:block}</style></head>
                 <span className="shrink-0 text-sm font-semibold text-sand">
                   {formatWhen(event.createdAt)}
                 </span>
-                <span className="min-w-0 font-bold">
+                <span className="min-w-0 whitespace-nowrap font-bold">
                   {EVENT_LABEL[event.name] ?? event.name}{" "}
                   <code className="rounded bg-coal px-1.5 py-0.5 text-xs font-bold text-brasa2">
                     {event.name}
