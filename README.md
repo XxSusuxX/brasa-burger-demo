@@ -58,6 +58,23 @@ cupom, entrega por bairro, acompanhamento e painel do lojista.
   digitando os dados e pode salvar tudo criando a conta no checkout
 - Pedidos feitos logado ficam no histórico da conta (sem guardar
   código); acompanhamento por código + telefone continua para visitante
+- **Detector de conta + cadastro de novo usuário**: ao logar ou abrir a
+  loja já logado, o sistema verifica se a conta está completa (nome,
+  telefone válido, endereço salvo, um canal confirmado e aceite de
+  termos/LGPD). Conta completa entra direto; nova/incompleta abre a
+  tela **"Complete seu cadastro"** — nome/e-mail/foto do Google já
+  preenchidos (e-mail travado), atributos `autocomplete` do navegador,
+  máscaras de telefone/CEP e **busca de endereço pelo CEP (ViaCEP)**
+  preenchendo rua, bairro, cidade e UF. Dá para "continuar depois" e
+  navegar, mas finalizar pedido logado exige o cadastro completo;
+  visitante sem conta continua podendo pedir
+- **Confirmação obrigatória de e-mail OU telefone**: quem entra pelo
+  Google com `email_verified` já tem o e-mail confirmado (selo
+  "E-mail confirmado pelo Google"). Cadastro manual confirma por código
+  de 6 dígitos (validade de 5 min, até 5 tentativas, reenvio com
+  espera de 30 s). Como a demo não tem provedor de e-mail/SMS, o código
+  aparece na própria tela, **rotulado como demonstração** — nunca finge
+  envio real
 
 **Marketing e rastreamento (Meta Ads)**
 - Aba **Marketing** no painel: Meta Pixel ID, Google Tag Manager e GA4
@@ -152,6 +169,13 @@ não de telas:
   expiração) e a sessão nasce no backend — ler o payload no navegador,
   como a demo faz, não é prova de identidade. Endereços, favoritos e
   histórico passam a viver no banco, ligados ao usuário.
+- **Confirmação de e-mail/telefone (OTP)**: em produção o código de
+  confirmação é gerado e conferido **no servidor** (guardado com hash,
+  expiração curta e limite de tentativas/reenvio) e enviado por um
+  **provedor de e-mail transacional** (ex.: Resend, SES) e/ou
+  **WhatsApp/SMS OTP** (ex.: WhatsApp Cloud API, Twilio). O código nunca
+  aparece na tela — na demo ele é exibido, rotulado, só para demonstrar
+  o fluxo sem provedor configurado.
 - **Pagamentos**: Pix com confirmação automática via gateway e webhook;
   cartão online se o cliente quiser sair do "pagar na entrega".
 - **Notificações**: WhatsApp oficial (API) para confirmação e mudança de

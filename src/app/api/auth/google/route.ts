@@ -52,6 +52,9 @@ export async function POST(request: NextRequest) {
       email: payload.email,
       picture:
         typeof payload.picture === "string" ? payload.picture : undefined,
+      // E-mail já confirmado pelo Google (claim do ID token).
+      emailVerified:
+        payload.email_verified === true || payload.email_verified === "true",
     };
 
     const response = NextResponse.redirect(

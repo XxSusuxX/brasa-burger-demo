@@ -1310,10 +1310,28 @@ function Customers() {
               </p>
               {(() => {
                 const account = state.loyalty.find((a) => a.phone === c.phone.replace(/\D/g, ""));
+                const customer = state.accounts.find(
+                  (a) => a.phone && a.phone === c.phone.replace(/\D/g, ""),
+                );
                 return (
-                  <p className="mt-1 font-bold text-emerald-400">
-                    💰 Cashback: {money(account?.balance ?? 0)} · {account?.points ?? 0} pontos
-                  </p>
+                  <>
+                    <p className="mt-1 font-bold text-emerald-400">
+                      💰 Cashback: {money(account?.balance ?? 0)} · {account?.points ?? 0} pontos
+                    </p>
+                    {customer && (
+                      <p className="mt-1 flex flex-wrap gap-1.5 text-xs font-bold">
+                        {[
+                          [customer.emailVerified, "✓ E-mail confirmado", "E-mail pendente"],
+                          [customer.phoneVerified, "✓ Telefone confirmado", "Telefone pendente"],
+                          [Boolean(customer.registrationCompletedAt), "Cadastro completo", "Cadastro incompleto"],
+                        ].map(([done, yes, no]) => (
+                          <span key={yes as string} className={`rounded-full px-2 py-0.5 ${done ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>
+                            {done ? yes : no}
+                          </span>
+                        ))}
+                      </p>
+                    )}
+                  </>
                 );
               })()}
               <a
