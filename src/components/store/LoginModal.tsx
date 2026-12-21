@@ -51,6 +51,7 @@ export default function LoginModal({
         photo: profile.picture,
         provider: "google",
         googleSub: profile.sub,
+        emailVerified: profile.emailVerified,
       });
       accountName = account.name;
       return draft;
@@ -230,6 +231,7 @@ export function GoogleLoginButton({
             photo: profile.picture,
             provider: "google",
             googleSub: profile.sub,
+            emailVerified: profile.emailVerified,
           });
           return draft;
         });

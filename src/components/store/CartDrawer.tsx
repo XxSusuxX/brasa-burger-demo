@@ -6,6 +6,8 @@ import {
   currentAccount,
   defaultAddress,
   digits,
+  formatPhone,
+  isAccountComplete,
   loyaltyBalanceFor,
   saveAddress,
   upsertAccountAndLogin,
@@ -38,6 +40,7 @@ export default function CartDrawer({
   origin,
   onSuggest,
   onLogin,
+  onRequireRegistration,
   cart,
   setCart,
   lineUnit,
@@ -51,6 +54,8 @@ export default function CartDrawer({
   origin: OrderOrigin;
   onSuggest: (product: Product) => void;
   onLogin: () => void;
+  /** Logado com cadastro incompleto tentou finalizar: abre o cadastro. */
+  onRequireRegistration: () => void;
   cart: CartLine[];
   setCart: React.Dispatch<React.SetStateAction<CartLine[]>>;
   lineUnit: (line: CartLine) => number;
@@ -71,7 +76,7 @@ export default function CartDrawer({
   );
   const [zoneId, setZoneId] = useState(zones[0]?.id ?? "");
   const [name, setName] = useState(account?.name.replace(/ \(demo\)/i, "") ?? "");
-  const [phone, setPhone] = useState(account?.phone ?? "");
+  const [phone, setPhone] = useState(formatPhone(account?.phone ?? ""));
   const [email, setEmail] = useState(account?.email ?? "");
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
     defaultAddress(account)?.id ?? null,
@@ -94,7 +99,7 @@ export default function CartDrawer({
   useEffect(() => {
     if (!account) return;
     setName((prev) => prev || account.name.replace(/ \(demo\)/i, ""));
-    setPhone((prev) => prev || account.phone);
+    setPhone((prev) => prev || formatPhone(account.phone));
     setEmail((prev) => prev || account.email);
     const def = defaultAddress(account);
     if (def) {
@@ -224,6 +229,15 @@ export default function CartDrawer({
   }
 
   function submit() {
+    // Detector: logado só finaliza com cadastro completo. Visitante sem
+    // conta continua podendo pedir (com convite para cadastrar).
+    if (account && !isAccountComplete(account)) {
+      setError(
+        "Falta completar seu cadastro para finalizar com a conta — leva menos de um minuto.",
+      );
+      onRequireRegistration();
+      return;
+    }
     setError(null);
     if (!open && when === "agora")
       return setError("A loja está fechada agora. Agende para o horário de funcionamento ou volte mais tarde.");
@@ -417,8 +431,20 @@ export default function CartDrawer({
               <Avatar account={account} />
               <p className="min-w-0 text-sm">
                 <strong className="block truncate">Olá, {account.name.replace(/ \(demo\)/i, "")}!</strong>
-                <span className="text-sand">Dados e endereços salvos na sua conta.</span>
+                <span className="text-sand">
+                  {isAccountComplete(account)
+                    ? "Dados e endereços salvos na sua conta."
+                    : "Falta completar seu cadastro para finalizar com a conta."}
+                </span>
               </p>
+              {!isAccountComplete(account) && (
+                <button
+                  onClick={onRequireRegistration}
+                  className="ml-auto shrink-0 rounded-full bg-brasa px-4 py-2 text-sm font-extrabold text-[#1c1005] transition hover:bg-brasa2"
+                >
+                  Completar cadastro
+                </button>
+              )}
             </div>
           ) : (
             <div className="rounded-2xl border border-cream/15 bg-coal px-4 py-4">
@@ -523,7 +549,7 @@ export default function CartDrawer({
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Maria Silva" className={inputCls} autoComplete="name" />
             </Field>
             <Field label="Telefone / WhatsApp">
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(44) 99999-9999" className={inputCls} inputMode="tel" autoComplete="tel" />
+              <input value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} name="tel" placeholder="(44) 99999-9999" className={inputCls} inputMode="tel" autoComplete="tel" />
             </Field>
           </div>
 

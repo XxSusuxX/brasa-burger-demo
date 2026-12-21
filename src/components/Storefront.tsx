@@ -2,7 +2,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { currentAccount, defaultAddress, toggleFavorite, upsertAccountAndLogin } from "@/lib/account";
+import {
+  currentAccount,
+  defaultAddress,
+  isAccountComplete,
+  toggleFavorite,
+  upsertAccountAndLogin,
+} from "@/lib/account";
 import { captureOrigin } from "@/lib/tracking";
 import type { Order, OrderOrigin, Product } from "@/lib/types";
 import { isStoreOpen, money, productPrice, todayHoursLabel, uid } from "@/lib/types";
@@ -13,6 +19,7 @@ import CartDrawer from "./store/CartDrawer";
 import OrdersView from "./store/OrdersView";
 import AccountView from "./store/AccountView";
 import LoginModal, { GoogleLoginButton } from "./store/LoginModal";
+import RegistrationSheet from "./store/RegistrationSheet";
 import {
   Avatar,
   CategoryIcon,
@@ -57,6 +64,10 @@ export default function Storefront({
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  // Detector de conta: cadastro incompleto abre a tela de cadastro.
+  const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [registrationFromCheckout, setRegistrationFromCheckout] = useState(false);
+  const [registrationDismissedFor, setRegistrationDismissedFor] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<Order | null>(null);
   const [restoredCart, setRestoredCart] = useState(false);
   const [mesa, setMesa] = useState<number | null>(null);
@@ -87,6 +98,7 @@ export default function Storefront({
         document.cookie = "brasa_google_profile=; Max-Age=0; Path=/; SameSite=Lax";
         const profile = JSON.parse(decodeURIComponent(match[1])) as {
           sub: string; name: string; email: string; picture?: string;
+          emailVerified?: boolean;
         };
         if (profile?.sub && profile?.email) {
           update((draft) => {
@@ -97,6 +109,7 @@ export default function Storefront({
               photo: profile.picture,
               provider: "google",
               googleSub: profile.sub,
+              emailVerified: profile.emailVerified,
             });
             return draft;
           });
@@ -125,6 +138,20 @@ export default function Storefront({
     const t = setInterval(() => setNowTick(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
+
+  // Detector: logado com cadastro incompleto (novo usuário ou conta antiga
+  // incompleta) vê a tela de cadastro ao abrir a loja / ao logar. Conta
+  // completa entra direto. "Continuar depois" vale só nesta sessão; no
+  // checkout, finalizar logado exige o cadastro (CartDrawer redireciona).
+  const accountComplete = isAccountComplete(account);
+  useEffect(() => {
+    if (!account || accountComplete) return;
+    if (registrationDismissedFor === account.id) return;
+    if (loginOpen || cartOpen || confirmed || detail) return;
+    setRegistrationFromCheckout(false);
+    setRegistrationOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account?.id, accountComplete, registrationDismissedFor, loginOpen, cartOpen, confirmed, detail]);
 
   const categories = useMemo(
     () => state.categories.filter((c) => c.active).sort((a, b) => a.order - b.order),
@@ -634,6 +661,10 @@ export default function Storefront({
         <AccountView
           toast={toast}
           onLogin={() => setLoginOpen(true)}
+          onCompleteRegistration={() => {
+            setRegistrationFromCheckout(false);
+            setRegistrationOpen(true);
+          }}
           onGoOrders={() => go("pedidos")}
           onOpenProduct={openDetail}
           onQuickAdd={quickAdd}
@@ -704,12 +735,36 @@ export default function Storefront({
         <LoginModal onClose={() => setLoginOpen(false)} toast={toast} />
       )}
 
+      {registrationOpen && account && !accountComplete && (
+        <RegistrationSheet
+          key={account.id}
+          account={account}
+          toast={toast}
+          fromCheckout={registrationFromCheckout}
+          onClose={() => {
+            setRegistrationOpen(false);
+            if (!registrationFromCheckout)
+              setRegistrationDismissedFor(account.id);
+          }}
+          onComplete={() => {
+            setRegistrationOpen(false);
+            setRegistrationDismissedFor(null);
+            if (!registrationFromCheckout) go("conta");
+            setRegistrationFromCheckout(false);
+          }}
+        />
+      )}
+
       {cartOpen && (
         <CartDrawer
           mesa={mesa}
           origin={origin}
           onSuggest={(product) => addToCart({ productId: product.id, qty: 1, extraIds: [] })}
           onLogin={() => setLoginOpen(true)}
+          onRequireRegistration={() => {
+            setRegistrationFromCheckout(true);
+            setRegistrationOpen(true);
+          }}
           cart={cart}
           setCart={setCart}
           lineUnit={lineUnit}

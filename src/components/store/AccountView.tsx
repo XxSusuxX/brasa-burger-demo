@@ -3,8 +3,10 @@
 import React, { useState } from "react";
 import { useStore } from "@/lib/store";
 import {
+  accountCompleteness,
   currentAccount,
   digits,
+  formatPhone,
   loyaltyBalanceFor,
   logout,
   removeAddress,
@@ -21,6 +23,7 @@ import { Avatar, IconHeart, IconPin, IconReceipt, IconWallet } from "./shared";
 export default function AccountView({
   toast,
   onLogin,
+  onCompleteRegistration,
   onGoOrders,
   onOpenProduct,
   onQuickAdd,
@@ -28,6 +31,7 @@ export default function AccountView({
 }: {
   toast: (msg: string) => void;
   onLogin: () => void;
+  onCompleteRegistration: () => void;
   onGoOrders: () => void;
   onOpenProduct: (product: Product) => void;
   onQuickAdd: (product: Product) => void;
@@ -85,7 +89,7 @@ export default function AccountView({
   const favorites = state.products.filter(
     (p) => p.active && account.favoriteProductIds.includes(p.id),
   );
-  const phoneValue = phone ?? account.phone;
+  const phoneValue = phone ?? formatPhone(account.phone);
 
   return (
     <section className="mx-auto w-full max-w-4xl px-4 pb-6 pt-6 sm:px-6">
@@ -118,6 +122,65 @@ export default function AccountView({
           Sair
         </button>
       </div>
+
+      {(() => {
+        const completeness = accountCompleteness(account);
+        return (
+          <div
+            className={`mt-4 rounded-3xl border p-5 ${
+              completeness.complete
+                ? "border-emerald-500/30 bg-emerald-500/5"
+                : "border-amber-500/50 bg-amber-500/10"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-extrabold">
+                  {completeness.complete
+                    ? "Cadastro completo"
+                    : "Cadastro incompleto"}
+                </h3>
+                <p className="mt-0.5 text-sm text-sand">
+                  {completeness.complete
+                    ? "Seus dados estão prontos para pedir em 1 toque."
+                    : "Complete nome, telefone, endereço e a confirmação para finalizar pedidos com a conta."}
+                </p>
+              </div>
+              {!completeness.complete && (
+                <button className={btnPrimary} onClick={onCompleteRegistration}>
+                  Completar cadastro
+                </button>
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                  account.emailVerified
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-cream/10 text-sand"
+                }`}
+              >
+                {account.emailVerified
+                  ? account.emailVerifiedVia === "google"
+                    ? "✓ E-mail confirmado pelo Google"
+                    : "✓ E-mail confirmado"
+                  : "E-mail não confirmado"}
+              </span>
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                  account.phoneVerified
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-cream/10 text-sand"
+                }`}
+              >
+                {account.phoneVerified
+                  ? "✓ Telefone confirmado"
+                  : "Telefone não confirmado"}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div className="rounded-3xl border border-emerald-500/30 bg-emerald-500/5 p-5">
@@ -155,7 +218,7 @@ export default function AccountView({
         <div className="mt-3 flex flex-col gap-3 sm:flex-row">
           <input
             value={phoneValue}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => setPhone(formatPhone(e.target.value))}
             placeholder="(44) 99999-9999"
             inputMode="tel"
             autoComplete="tel"
@@ -169,7 +232,10 @@ export default function AccountView({
                 return toast("Informe um telefone válido com DDD");
               update((draft) => {
                 const a = draft.accounts.find((x) => x.id === account.id);
-                if (a) a.phone = digits(phoneValue);
+                if (a) {
+                  if (a.phone !== digits(phoneValue)) a.phoneVerified = false;
+                  a.phone = digits(phoneValue);
+                }
                 return draft;
               });
               setPhone(null);
