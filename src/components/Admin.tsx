@@ -2,19 +2,37 @@
 
 import React, { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import type { Coupon, Order, OrderStatus, Product, Zone } from "@/lib/types";
-import { STATUS_FLOW, STATUS_LABEL, isStoreOpen, money, productPrice, uid } from "@/lib/types";
+import type { Coupon, Order, OrderChannel, OrderStatus, Product, Zone } from "@/lib/types";
+import {
+  BADGE_LABEL,
+  CHANNEL_LABEL,
+  STATUS_FLOW,
+  STATUS_LABEL,
+  isStoreOpen,
+  money,
+  orderCost,
+  productMargin,
+  productPrice,
+  uid,
+} from "@/lib/types";
+import { Marketing } from "./AdminMarketing";
+import { CashRegister, Drivers, Kds, Pdv } from "./AdminOps";
 import { EmptyState, Field, Modal, btnGhost, btnPrimary, cardCls, inputCls } from "./ui";
 
 const SECTIONS = [
   { id: "dashboard", label: "Dashboard" },
   { id: "pedidos", label: "Pedidos" },
+  { id: "cozinha", label: "🍳 Cozinha (KDS)" },
+  { id: "pdv", label: "PDV balcão" },
+  { id: "marketing", label: "📣 Marketing" },
   { id: "produtos", label: "Produtos" },
   { id: "categorias", label: "Categorias" },
   { id: "estoque", label: "Estoque" },
   { id: "cupons", label: "Cupons" },
   { id: "zonas", label: "Entrega" },
+  { id: "entregadores", label: "Entregadores" },
   { id: "clientes", label: "Clientes" },
+  { id: "caixa", label: "Caixa" },
   { id: "relatorios", label: "Relatórios" },
   { id: "config", label: "Configurações" },
 ] as const;
@@ -97,12 +115,17 @@ export default function Admin({ toast }: { toast: (msg: string) => void }) {
         <div className="min-w-0 flex-1">
           {section === "dashboard" && <Dashboard go={setSection} />}
           {section === "pedidos" && <Orders toast={toast} />}
+          {section === "cozinha" && <Kds toast={toast} />}
+          {section === "pdv" && <Pdv toast={toast} />}
+          {section === "marketing" && <Marketing toast={toast} />}
           {section === "produtos" && <Products toast={toast} />}
           {section === "categorias" && <Categories toast={toast} />}
           {section === "estoque" && <Stock toast={toast} />}
           {section === "cupons" && <Coupons toast={toast} />}
           {section === "zonas" && <Zones toast={toast} />}
+          {section === "entregadores" && <Drivers toast={toast} />}
           {section === "clientes" && <Customers />}
+          {section === "caixa" && <CashRegister toast={toast} />}
           {section === "relatorios" && <Reports toast={toast} />}
           {section === "config" && <SettingsSection toast={toast} />}
         </div>
@@ -127,6 +150,16 @@ function Dashboard({ go }: { go: (s: SectionId) => void }) {
   const revenue = today.reduce((s, o) => s + o.total, 0);
   const pending = state.orders.filter((o) => o.status === "novo");
   const alerts = state.products.filter((p) => p.active && p.stock <= p.minStock);
+  const cmvToday = today.reduce((sum, o) => sum + orderCost(o), 0);
+  const marginToday = revenue > 0 ? ((revenue - cmvToday) / revenue) * 100 : 0;
+  const rated = state.orders.filter((o) => o.rating);
+  const avgRating = rated.length
+    ? rated.reduce((sum, o) => sum + (o.rating?.stars ?? 0), 0) / rated.length
+    : 0;
+  const lowMargin = state.products.filter((p) => {
+    const m = productMargin(p);
+    return p.active && m != null && m < 40;
+  });
 
   const days = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
@@ -160,6 +193,22 @@ function Dashboard({ go }: { go: (s: SectionId) => void }) {
           value={today.length ? money(revenue / today.length) : money(0)}
         />
         <Stat label="Aguardando confirmação" value={String(pending.length)} hint="Pedidos novos" />
+        <Stat label="CMV de hoje" value={money(cmvToday)} hint={`Margem bruta de ${marginToday.toFixed(0)}% sobre a venda`} />
+        <Stat
+          label="Avaliação média"
+          value={rated.length ? `⭐ ${avgRating.toFixed(1)}` : "—"}
+          hint={rated.length ? `${rated.length} avaliações de clientes` : "Sem avaliações ainda"}
+        />
+        <Stat
+          label="Produtos com margem baixa"
+          value={String(lowMargin.length)}
+          hint={lowMargin.length ? lowMargin.map((p) => p.name).join(", ") : "Margem abaixo de 40%"}
+        />
+        <Stat
+          label="Carrinhos abandonados"
+          value={String(state.abandonedCarts.length)}
+          hint="Recupere na aba Marketing"
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -264,21 +313,58 @@ export function StatusPill({ status }: { status: OrderStatus }) {
   );
 }
 
+function printComanda(order: Order, storeName: string) {
+  const win = window.open("", "_blank", "width=380,height=640");
+  if (!win) return;
+  const rows = order.items
+    .map(
+      (i) =>
+        `<div><strong>${i.qty}× ${i.name}</strong>${i.point ? ` · ${i.point}` : ""}` +
+        i.extras.map((e) => `<div style="padding-left:14px">+ ${e.name}</div>`).join("") +
+        (i.obs ? `<div style="padding-left:14px">OBS: ${i.obs}</div>` : "") +
+        `</div>`,
+    )
+    .join("");
+  win.document.write(`<!doctype html><html><head><title>Comanda ${order.code}</title>
+    <style>body{font-family:monospace;width:280px;margin:0 auto;padding:12px;color:#000}
+    h1{font-size:18px;text-align:center;margin:0} .c{text-align:center} hr{border:none;border-top:1px dashed #000}
+    .row{display:flex;justify-content:space-between} @media print{button{display:none}}</style></head>
+    <body><h1>${storeName}</h1><p class="c">COMANDA ${order.code}</p><hr>
+    <p>${new Date(order.createdAt).toLocaleString("pt-BR")}<br>
+    Cliente: ${order.customerName} · ${order.phone}<br>
+    ${order.mode === "mesa" ? `MESA ${order.tableNumber ?? ""}` : order.mode === "entrega" ? `Entrega: ${order.address ?? ""} (${order.zoneName ?? ""})` : "Retirada no balcão"}
+    ${order.scheduledFor ? `<br><strong>AGENDADO: ${new Date(order.scheduledFor).toLocaleString("pt-BR")}</strong>` : ""}
+    ${order.driverName ? `<br>Entregador: ${order.driverName}` : ""}</p><hr>${rows}<hr>
+    ${order.obs ? `<p>OBS: ${order.obs}</p><hr>` : ""}
+    <div class="row"><span>Subtotal</span><span>${money(order.subtotal)}</span></div>
+    ${order.discount > 0 ? `<div class="row"><span>Desconto</span><span>-${money(order.discount)}</span></div>` : ""}
+    ${(order.cashbackUsed ?? 0) > 0 ? `<div class="row"><span>Cashback</span><span>-${money(order.cashbackUsed!)}</span></div>` : ""}
+    <div class="row"><span>Taxa</span><span>${money(order.fee)}</span></div>
+    <div class="row"><strong>TOTAL</strong><strong>${money(order.total)}</strong></div>
+    <p>Pagamento: ${order.payment === "pix" ? "Pix" : order.payment === "cartao" ? "Cartão" : "Dinheiro"}${order.changeFor ? ` · troco para ${money(order.changeFor)}` : ""}</p>
+    <p class="c">Demonstração — empresa fictícia</p>
+    <button onclick="window.print()">Imprimir</button>
+    <script>window.onload=()=>window.print()</script></body></html>`);
+  win.document.close();
+}
+
 function Orders({ toast }: { toast: (m: string) => void }) {
-  const { state, setOrderStatus } = useStore();
+  const { state, setOrderStatus, update } = useStore();
   const [filter, setFilter] = useState<OrderStatus | "todos">("todos");
+  const [channelFilter, setChannelFilter] = useState<OrderChannel | "todos">("todos");
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState<Order | null>(null);
 
   const orders = state.orders.filter((o) => {
     const byStatus = filter === "todos" || o.status === filter;
+    const byChannel = channelFilter === "todos" || (o.channel ?? "cardapio") === channelFilter;
     const q = search.trim().toLowerCase();
     const bySearch =
       !q ||
       o.code.toLowerCase().includes(q) ||
       o.customerName.toLowerCase().includes(q) ||
       o.phone.includes(q.replace(/\D/g, ""));
-    return byStatus && bySearch;
+    return byStatus && byChannel && bySearch;
   });
   const liveDetail = detail ? state.orders.find((o) => o.id === detail.id) ?? detail : null;
 
@@ -300,7 +386,17 @@ function Orders({ toast }: { toast: (m: string) => void }) {
             <option key={s} value={s}>{STATUS_LABEL[s]}</option>
           ))}
         </select>
+        <select value={channelFilter} onChange={(e) => setChannelFilter(e.target.value as OrderChannel | "todos")} className={`${inputCls} sm:max-w-56`} aria-label="Filtrar por canal">
+          <option value="todos">Todos os canais</option>
+          {(Object.keys(CHANNEL_LABEL) as OrderChannel[]).map((c) => (
+            <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>
+          ))}
+        </select>
       </div>
+      <p className="text-sm text-sand">
+        Canal mostra de onde o pedido veio. Na demonstração, pedidos de iFood/WhatsApp são
+        exemplos lançados no painel — a integração automática com o iFood é um passo de produção.
+      </p>
 
       {orders.length === 0 ? (
         <EmptyState title="Nenhum pedido neste filtro" hint="Pedidos feitos na loja aparecem aqui na hora." />
@@ -313,8 +409,34 @@ function Orders({ toast }: { toast: (m: string) => void }) {
                   <strong>{o.code}</strong> · {o.customerName}
                   {o.demo && <span className="ml-2 rounded-full bg-cream/10 px-2 py-0.5 text-[11px] font-bold text-sand">demo</span>}
                   <p className="text-sm text-sand">
-                    {new Date(o.createdAt).toLocaleString("pt-BR")} · {o.mode === "entrega" ? o.zoneName : "Retirada"} · {o.items.reduce((s, i) => s + i.qty, 0)} itens
+                    {new Date(o.createdAt).toLocaleString("pt-BR")} ·{" "}
+                    {o.mode === "entrega" ? o.zoneName : o.mode === "mesa" ? `Mesa ${o.tableNumber ?? ""}` : "Retirada"} ·{" "}
+                    {o.items.reduce((s, i) => s + i.qty, 0)} itens
                   </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] font-extrabold">
+                    <span className="rounded-full bg-brasa/15 px-2.5 py-0.5 text-brasa2">
+                      {CHANNEL_LABEL[o.channel ?? "cardapio"]}
+                    </span>
+                    <span className="rounded-full bg-cream/10 px-2.5 py-0.5 text-sand">
+                      Origem: {o.origin?.label ?? "Direto"}
+                      {o.origin?.campaign ? ` · ${o.origin.campaign}` : ""}
+                    </span>
+                    {o.scheduledFor && (
+                      <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-amber-300">
+                        📅 Agendado {new Date(o.scheduledFor).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                    )}
+                    {o.driverName && (
+                      <span className="rounded-full bg-violet-500/20 px-2.5 py-0.5 text-violet-300">
+                        🛵 {o.driverName}
+                      </span>
+                    )}
+                    {o.rating && (
+                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-emerald-300">
+                        ⭐ {o.rating.stars}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <StatusPill status={o.status} />
@@ -339,6 +461,36 @@ function Orders({ toast }: { toast: (m: string) => void }) {
                     Cancelar
                   </button>
                 )}
+                <button
+                  onClick={() => printComanda(o, state.settings.storeName)}
+                  className={`${btnGhost} px-4 py-2 text-sm`}
+                >
+                  🖨️ Comanda
+                </button>
+                {o.mode === "entrega" && o.status !== "cancelado" && o.status !== "entregue" && (
+                  <select
+                    value={o.driverId ?? ""}
+                    aria-label={`Entregador do pedido ${o.code}`}
+                    onChange={(e) => {
+                      const driver = state.drivers.find((d) => d.id === e.target.value);
+                      update((draft) => {
+                        const order = draft.orders.find((x) => x.id === o.id);
+                        if (order) {
+                          order.driverId = driver?.id;
+                          order.driverName = driver?.name;
+                        }
+                        return draft;
+                      });
+                      toast(driver ? `${driver.name} atribuído ao pedido ${o.code}` : "Entregador removido");
+                    }}
+                    className="rounded-full border border-cream/20 bg-coal px-4 py-2 text-sm font-bold"
+                  >
+                    <option value="">🛵 Atribuir entregador</option>
+                    {state.drivers.filter((d) => d.active).map((d) => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                  </select>
+                )}
                 <a
                   className={`${btnGhost} px-4 py-2 text-sm`}
                   target="_blank"
@@ -361,7 +513,21 @@ function Orders({ toast }: { toast: (m: string) => void }) {
             <p>
               {liveDetail.mode === "entrega"
                 ? `Entrega — ${liveDetail.zoneName ?? ""}: ${liveDetail.address ?? ""}`
-                : "Retirada no balcão"}
+                : liveDetail.mode === "mesa"
+                  ? `Mesa ${liveDetail.tableNumber ?? ""} (QR)`
+                  : "Retirada no balcão"}
+            </p>
+            <p>
+              Canal: {CHANNEL_LABEL[liveDetail.channel ?? "cardapio"]} · Origem:{" "}
+              {liveDetail.origin?.label ?? "Direto"}
+              {liveDetail.origin?.source ? ` (utm_source=${liveDetail.origin.source}` : ""}
+              {liveDetail.origin?.medium ? `, utm_medium=${liveDetail.origin.medium}` : ""}
+              {liveDetail.origin?.campaign ? `, utm_campaign=${liveDetail.origin.campaign}` : ""}
+              {liveDetail.origin?.source ? ")" : ""}
+              {liveDetail.scheduledFor
+                ? ` · Agendado para ${new Date(liveDetail.scheduledFor).toLocaleString("pt-BR")}`
+                : ""}
+              {liveDetail.driverName ? ` · Entregador: ${liveDetail.driverName}` : ""}
             </p>
             <p>
               Pagamento: {liveDetail.payment === "pix" ? "Pix" : liveDetail.payment === "cartao" ? "Cartão" : "Dinheiro"}
@@ -387,6 +553,10 @@ function Orders({ toast }: { toast: (m: string) => void }) {
             <div className="space-y-1 border-t border-cream/10 pt-3">
               <p className="flex justify-between"><span>Subtotal</span><span>{money(liveDetail.subtotal)}</span></p>
               {liveDetail.discount > 0 && <p className="flex justify-between text-emerald-400"><span>Desconto</span><span>−{money(liveDetail.discount)}</span></p>}
+              {(liveDetail.cashbackUsed ?? 0) > 0 && <p className="flex justify-between text-emerald-400"><span>Cashback usado</span><span>−{money(liveDetail.cashbackUsed!)}</span></p>}
+              {(liveDetail.cashbackEarned ?? 0) > 0 && <p className="flex justify-between"><span>Cashback que o cliente ganha</span><span>{money(liveDetail.cashbackEarned!)}{liveDetail.cashbackCredited ? " (creditado)" : " (na entrega)"}</span></p>}
+              <p className="flex justify-between"><span>CMV do pedido</span><span>{money(orderCost(liveDetail))}</span></p>
+              {liveDetail.rating && <p>Avaliação do cliente: ⭐ {liveDetail.rating.stars}{liveDetail.rating.comment ? ` — “${liveDetail.rating.comment}”` : ""}</p>}
               <p className="flex justify-between"><span>Taxa</span><span>{money(liveDetail.fee)}</span></p>
               <p className="flex justify-between text-base font-black text-cream"><span>Total</span><span>{money(liveDetail.total)}</span></p>
             </div>
@@ -432,6 +602,15 @@ function Products({ toast }: { toast: (m: string) => void }) {
                   </span>
                   {!p.active && " · inativo"}
                   {p.featured && " · destaque"}
+                  {p.offerOfDay && " · oferta do dia"}
+                </p>
+                <p className="text-sm text-sand">
+                  Custo {money(p.cost ?? 0)} · margem{" "}
+                  <strong className={(productMargin(p) ?? 0) < 40 ? "text-red-400" : "text-emerald-400"}>
+                    {productMargin(p) != null ? `${productMargin(p)!.toFixed(0)}%` : "—"}
+                  </strong>
+                  {(productMargin(p) ?? 100) < 40 && " ⚠️ margem baixa"}
+                  {(p.badges?.length ?? 0) > 0 && ` · ${p.badges!.map((b) => BADGE_LABEL[b]).join(" · ")}`}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button onClick={() => setEditing(p)} className={`${btnGhost} px-3.5 py-1.5 text-sm`}>Editar</button>
@@ -506,6 +685,9 @@ function ProductForm({
       featured: false,
       extraIds: [],
       meatPoint: false,
+      cost: 0,
+      badges: [],
+      offerOfDay: false,
     },
   );
   const set = <K extends keyof Product>(key: K, value: Product[K]) =>
@@ -543,6 +725,16 @@ function ProductForm({
         <Field label="Preço promocional (opcional)">
           <input inputMode="decimal" value={form.promoPrice ?? ""} onChange={(e) => set("promoPrice", e.target.value ? num(e.target.value) : null)} className={inputCls} />
         </Field>
+        <Field label="Custo unitário / ficha técnica (R$)">
+          <input inputMode="decimal" value={form.cost || ""} onChange={(e) => set("cost", num(e.target.value))} className={inputCls} />
+        </Field>
+        <div className="self-end pb-1 text-sm text-sand">
+          Margem:{" "}
+          <strong className={(productMargin(form) ?? 0) < 40 ? "text-red-400" : "text-emerald-400"}>
+            {productMargin(form) != null ? `${productMargin(form)!.toFixed(0)}%` : "informe custo e preço"}
+          </strong>
+          {(productMargin(form) ?? 100) < 40 && " — abaixo de 40%, revise preço ou custo"}
+        </div>
         <Field label="Estoque atual (un.)"><input type="number" min={0} value={form.stock} onChange={(e) => set("stock", Math.max(0, num(e.target.value)))} className={inputCls} /></Field>
         <Field label="Estoque mínimo (alerta)"><input type="number" min={0} value={form.minStock} onChange={(e) => set("minStock", Math.max(0, num(e.target.value)))} className={inputCls} /></Field>
         <div className="sm:col-span-2">
@@ -571,12 +763,32 @@ function ProductForm({
             })}
           </div>
         </div>
+        <div className="sm:col-span-2">
+          <span className="mb-2 block text-sm font-semibold text-sand">Selos no cardápio</span>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(BADGE_LABEL) as (keyof typeof BADGE_LABEL)[]).map((badge) => {
+              const on = (form.badges ?? []).includes(badge);
+              return (
+                <button
+                  key={badge}
+                  onClick={() =>
+                    set("badges", on ? (form.badges ?? []).filter((b) => b !== badge) : [...(form.badges ?? []), badge])
+                  }
+                  className={`rounded-full border px-3.5 py-1.5 text-sm font-bold ${on ? "border-brasa bg-brasa text-[#1c1005]" : "border-cream/15 text-sand"}`}
+                >
+                  {BADGE_LABEL[badge]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className="flex flex-wrap gap-5 sm:col-span-2">
           {(
             [
               ["active", "Ativo na loja"],
               ["featured", "Destaque"],
               ["meatPoint", "Perguntar ponto da carne"],
+              ["offerOfDay", "Oferta do dia (com contagem)"],
             ] as [keyof Product, string][]
           ).map(([key, label]) => (
             <label key={key} className="flex cursor-pointer items-center gap-2 font-semibold">
@@ -1096,6 +1308,14 @@ function Customers() {
                 {c.orders} {c.orders === 1 ? "pedido" : "pedidos"} · último em{" "}
                 {new Date(c.last).toLocaleDateString("pt-BR")}
               </p>
+              {(() => {
+                const account = state.loyalty.find((a) => a.phone === c.phone.replace(/\D/g, ""));
+                return (
+                  <p className="mt-1 font-bold text-emerald-400">
+                    💰 Cashback: {money(account?.balance ?? 0)} · {account?.points ?? 0} pontos
+                  </p>
+                );
+              })()}
               <a
                 className={`${btnGhost} mt-3 px-4 py-2 text-sm`}
                 target="_blank"
@@ -1150,7 +1370,7 @@ function Reports({ toast }: { toast: (m: string) => void }) {
   }, [valid, state.products, state.categories]);
 
   function exportCsv() {
-    const header = "codigo;data;cliente;telefone;tipo;pagamento;status;subtotal;desconto;taxa;total";
+    const header = "codigo;data;cliente;telefone;tipo;canal;origem;campanha;pagamento;status;subtotal;desconto;cashback;taxa;total;cmv";
     const lines = orders.map((o) =>
       [
         o.code,
@@ -1158,12 +1378,17 @@ function Reports({ toast }: { toast: (m: string) => void }) {
         o.customerName,
         o.phone,
         o.mode,
+        CHANNEL_LABEL[o.channel ?? "cardapio"],
+        o.origin?.label ?? "Direto",
+        o.origin?.campaign ?? "",
         o.payment,
         STATUS_LABEL[o.status],
         o.subtotal.toFixed(2).replace(".", ","),
         o.discount.toFixed(2).replace(".", ","),
+        (o.cashbackUsed ?? 0).toFixed(2).replace(".", ","),
         o.fee.toFixed(2).replace(".", ","),
         o.total.toFixed(2).replace(".", ","),
+        orderCost(o).toFixed(2).replace(".", ","),
       ].join(";"),
     );
     const blob = new Blob(["\uFEFF" + [header, ...lines].join("\n")], {
@@ -1179,6 +1404,40 @@ function Reports({ toast }: { toast: (m: string) => void }) {
   }
 
   const paymentLabel: Record<string, string> = { pix: "Pix", cartao: "Cartão", dinheiro: "Dinheiro" };
+  const cmv = valid.reduce((sum, o) => sum + orderCost(o), 0);
+  const byOrigin = useMemo(() => {
+    const map = new Map<string, { orders: number; total: number }>();
+    for (const o of valid) {
+      const key = o.origin?.label ?? "Direto";
+      const cur = map.get(key) ?? { orders: 0, total: 0 };
+      cur.orders += 1;
+      cur.total += o.total;
+      map.set(key, cur);
+    }
+    return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
+  }, [valid]);
+  const byChannel = useMemo(() => {
+    const map = new Map<string, { orders: number; total: number }>();
+    for (const o of valid) {
+      const key = CHANNEL_LABEL[o.channel ?? "cardapio"];
+      const cur = map.get(key) ?? { orders: 0, total: 0 };
+      cur.orders += 1;
+      cur.total += o.total;
+      map.set(key, cur);
+    }
+    return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
+  }, [valid]);
+  const byDriver = useMemo(() => {
+    const map = new Map<string, { deliveries: number; fees: number }>();
+    for (const o of valid) {
+      if (!o.driverName) continue;
+      const cur = map.get(o.driverName) ?? { deliveries: 0, fees: 0 };
+      cur.deliveries += 1;
+      cur.fees += o.fee;
+      map.set(o.driverName, cur);
+    }
+    return [...map.entries()].sort((a, b) => b[1].deliveries - a[1].deliveries);
+  }, [valid]);
 
   return (
     <div className="space-y-5">
@@ -1196,6 +1455,51 @@ function Reports({ toast }: { toast: (m: string) => void }) {
         <Stat label="Pedidos válidos" value={String(valid.length)} />
         <Stat label="Ticket médio" value={valid.length ? money(revenue / valid.length) : money(0)} />
         <Stat label="Cancelados" value={String(cancelled)} />
+        <Stat label="CMV no período" value={money(cmv)} hint={`Margem bruta de ${revenue > 0 ? (((revenue - cmv) / revenue) * 100).toFixed(0) : 0}%`} />
+        <Stat label="Lucro bruto (venda − CMV)" value={money(revenue - cmv)} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className={cardCls}>
+          <h3 className="font-extrabold">📣 Por origem (de onde veio a venda)</h3>
+          <ul className="mt-3 space-y-2 text-sm">
+            {byOrigin.map(([k, v]) => (
+              <li key={k} className="flex justify-between gap-3">
+                <span>{k} <span className="text-sand">({v.orders} pedidos)</span></span>
+                <strong>{money(v.total)}</strong>
+              </li>
+            ))}
+            {byOrigin.length === 0 && <li className="text-sand">Sem vendas no período.</li>}
+          </ul>
+        </div>
+        <div className={cardCls}>
+          <h3 className="font-extrabold">Por canal de pedido</h3>
+          <ul className="mt-3 space-y-2 text-sm">
+            {byChannel.map(([k, v]) => (
+              <li key={k} className="flex justify-between gap-3">
+                <span>{k} <span className="text-sand">({v.orders} pedidos)</span></span>
+                <strong>{money(v.total)}</strong>
+              </li>
+            ))}
+            {byChannel.length === 0 && <li className="text-sand">Sem vendas no período.</li>}
+          </ul>
+          <p className="mt-3 text-xs text-sand">
+            Integração automática com iFood é passo de produção; aqui os pedidos de
+            outros canais são lançados no painel (PDV) para a operação enxergar tudo junto.
+          </p>
+        </div>
+        <div className={cardCls}>
+          <h3 className="font-extrabold">🛵 Entregas por entregador</h3>
+          <ul className="mt-3 space-y-2 text-sm">
+            {byDriver.map(([k, v]) => (
+              <li key={k} className="flex justify-between gap-3">
+                <span>{k} <span className="text-sand">({v.deliveries} entregas)</span></span>
+                <strong>{money(v.fees)} em taxas</strong>
+              </li>
+            ))}
+            {byDriver.length === 0 && <li className="text-sand">Nenhuma entrega atribuída no período.</li>}
+          </ul>
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -1360,6 +1664,103 @@ function SettingsSection({ toast }: { toast: (m: string) => void }) {
               <input type="checkbox" checked={s.pickupEnabled} onChange={(e) => patch({ pickupEnabled: e.target.checked })} className="h-5 w-5 accent-[#ff7a1a]" />
               Retirada no balcão
             </label>
+          </div>
+        </div>
+      </div>
+
+      <div className={`${cardCls} grid gap-5 sm:grid-cols-2`}>
+        <div>
+          <h3 className="font-extrabold">Operação</h3>
+          <label className="mt-3 flex cursor-pointer items-start gap-2 font-semibold">
+            <input
+              type="checkbox"
+              checked={s.autoAccept}
+              onChange={(e) => { patch({ autoAccept: e.target.checked }); toast("Configuração salva"); }}
+              className="mt-0.5 h-5 w-5 accent-[#ff7a1a]"
+            />
+            <span>
+              Aceite automático de pedidos
+              <span className="block text-sm font-normal text-sand">
+                Pedido novo já entra aceito e em preparo na cozinha, sem precisar confirmar um a um.
+              </span>
+            </span>
+          </label>
+          <div className="mt-4 grid gap-3">
+            <label className="flex cursor-pointer items-center gap-2 font-semibold">
+              <input
+                type="checkbox"
+                checked={s.offer.enabled}
+                onChange={(e) => patch({ offer: { ...s.offer, enabled: e.target.checked } })}
+                className="h-5 w-5 accent-[#ff7a1a]"
+              />
+              Mostrar oferta do dia com contagem regressiva
+            </label>
+            <Field label="Título da oferta">
+              <input value={s.offer.title} onChange={(e) => patch({ offer: { ...s.offer, title: e.target.value } })} className={inputCls} />
+            </Field>
+            <Field label="Oferta termina às">
+              <input type="time" value={s.offer.endsAtTime} onChange={(e) => patch({ offer: { ...s.offer, endsAtTime: e.target.value } })} className={inputCls} />
+            </Field>
+            <p className="text-sm text-sand">
+              Marque os produtos da oferta em Produtos → Editar → “Oferta do dia”.
+            </p>
+          </div>
+        </div>
+        <div>
+          <h3 className="font-extrabold">💰 Fidelidade (cashback / pontos)</h3>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 font-semibold">
+            <input
+              type="checkbox"
+              checked={s.loyalty.enabled}
+              onChange={(e) => patch({ loyalty: { ...s.loyalty, enabled: e.target.checked } })}
+              className="h-5 w-5 accent-[#ff7a1a]"
+            />
+            Programa de fidelidade ligado
+          </label>
+          <div className="mt-3 grid gap-3">
+            <Field label="Tipo">
+              <select
+                value={s.loyalty.mode}
+                onChange={(e) => patch({ loyalty: { ...s.loyalty, mode: e.target.value as "cashback" | "pontos" } })}
+                className={inputCls}
+              >
+                <option value="cashback">Cashback (% volta como saldo)</option>
+                <option value="pontos">Pontos por real gasto</option>
+              </select>
+            </Field>
+            {s.loyalty.mode === "cashback" ? (
+              <Field label="Cashback (%)">
+                <input
+                  type="number" min={0} max={50}
+                  value={s.loyalty.cashbackPercent}
+                  onChange={(e) => patch({ loyalty: { ...s.loyalty, cashbackPercent: Number(e.target.value) || 0 } })}
+                  className={inputCls}
+                />
+              </Field>
+            ) : (
+              <>
+                <Field label="Pontos por real gasto">
+                  <input
+                    type="number" min={0}
+                    value={s.loyalty.pointsPerReal}
+                    onChange={(e) => patch({ loyalty: { ...s.loyalty, pointsPerReal: Number(e.target.value) || 0 } })}
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Valor de cada ponto (R$)">
+                  <input
+                    type="number" min={0} step="0.01"
+                    value={s.loyalty.pointValue}
+                    onChange={(e) => patch({ loyalty: { ...s.loyalty, pointValue: Number(e.target.value) || 0 } })}
+                    className={inputCls}
+                  />
+                </Field>
+              </>
+            )}
+            <p className="text-sm text-sand">
+              O cliente ganha ao receber o pedido e usa o saldo como desconto no próximo,
+              identificado pelo telefone. Saldos aparecem na aba Clientes.
+            </p>
           </div>
         </div>
       </div>
