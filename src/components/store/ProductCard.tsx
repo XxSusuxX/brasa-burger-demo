@@ -78,12 +78,12 @@ export default function ProductCard({
           <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-semibold text-sand">
             {product.kcal != null && (
               <span className="inline-flex items-center gap-1">
-                <IconFlame className="text-brasa2" /> {product.kcal} kcal
+                <IconFlame className="h-3.5 w-3.5 shrink-0 text-brasa2" /> <span className="whitespace-nowrap">{product.kcal} kcal</span>
               </span>
             )}
             {product.prepMinutes != null && (
               <span className="inline-flex items-center gap-1">
-                <IconClock className="text-brasa2" /> {product.prepMinutes} min
+                <IconClock className="h-3.5 w-3.5 shrink-0 text-brasa2" /> <span className="whitespace-nowrap">{product.prepMinutes} min</span>
               </span>
             )}
             {low && !soldOut && (
