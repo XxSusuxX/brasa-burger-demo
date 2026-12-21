@@ -21,16 +21,18 @@ import { Avatar, GoogleG } from "./shared";
 export default function LoginModal({
   onClose,
   toast,
+  initialCreating = false,
 }: {
   onClose: () => void;
   toast: (msg: string) => void;
+  initialCreating?: boolean;
 }) {
   const { state, update } = useStore();
   const clientId = resolveGoogleClientId(state.settings.googleClientId);
   const googleReal = isValidGoogleClientId(clientId);
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const [googleFailed, setGoogleFailed] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(initialCreating);
   const [form, setForm] = useState({ name: "", email: "", phone: "" });
   const [error, setError] = useState<string | null>(null);
 
@@ -100,7 +102,7 @@ export default function LoginModal({
   }
 
   return (
-    <Modal title="Entrar na sua conta" onClose={onClose}>
+    <Modal title={creating ? "Criar sua conta" : "Entrar ou criar conta"} onClose={onClose}>
       <p className="-mt-2 text-sm text-sand">
         Com a conta, seu nome, telefone, endereços, favoritos e cashback ficam
         salvos — pedir de novo leva segundos, sem digitar tudo outra vez.
@@ -152,11 +154,15 @@ export default function LoginModal({
       </div>
 
       {!creating ? (
-        <div className="flex flex-wrap gap-3">
-          <button className={btnGhost} onClick={() => setCreating(true)}>
+        <div className="space-y-3">
+          <button className={`${btnPrimary} w-full`} onClick={() => setCreating(true)}>
             Criar conta com e-mail
           </button>
-          <button className={btnGhost} onClick={onClose}>
+          <p className="text-center text-xs text-sand">
+            Novo por aqui? Ao entrar ou criar a conta, você completa o
+            cadastro com telefone, endereço e confirmação de e-mail ou telefone.
+          </p>
+          <button className={`${btnGhost} w-full`} onClick={onClose}>
             Continuar como visitante
           </button>
         </div>

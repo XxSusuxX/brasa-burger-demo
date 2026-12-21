@@ -23,6 +23,7 @@ import { Avatar, IconHeart, IconPin, IconReceipt, IconWallet } from "./shared";
 export default function AccountView({
   toast,
   onLogin,
+  onCreateAccount,
   onCompleteRegistration,
   onGoOrders,
   onOpenProduct,
@@ -31,6 +32,7 @@ export default function AccountView({
 }: {
   toast: (msg: string) => void;
   onLogin: () => void;
+  onCreateAccount: () => void;
   onCompleteRegistration: () => void;
   onGoOrders: () => void;
   onOpenProduct: (product: Product) => void;
@@ -60,6 +62,11 @@ export default function AccountView({
             conta. O próximo pedido sai sem preencher formulário.
           </p>
           <GoogleLoginButton onClick={onLogin} className="mt-5 w-full sm:w-auto" />
+          <div>
+            <button className={`${btnPrimary} mt-3 w-full sm:w-auto`} onClick={onCreateAccount}>
+              Criar conta com e-mail
+            </button>
+          </div>
           <p className="mt-3 text-xs text-sand">
             Sem conta também dá para pedir como visitante, acompanhando pelo código.
           </p>

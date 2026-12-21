@@ -64,6 +64,11 @@ export default function Storefront({
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [loginCreating, setLoginCreating] = useState(false);
+  const openLogin = (creating = false) => {
+    setLoginCreating(creating);
+    setLoginOpen(true);
+  };
   // Detector de conta: cadastro incompleto abre a tela de cadastro.
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [registrationFromCheckout, setRegistrationFromCheckout] = useState(false);
@@ -81,6 +86,10 @@ export default function Storefront({
     const params = new URLSearchParams(window.location.search);
     const mesaParam = Number(params.get("mesa"));
     if (mesaParam > 0) setMesa(mesaParam);
+    if (params.get("cadastro") === "1" && !account) {
+      setLoginCreating(true);
+      setLoginOpen(true);
+    }
     try {
       const savedCart = window.localStorage.getItem("brasa-burger-cart-v2");
       if (savedCart) {
@@ -408,7 +417,7 @@ export default function Storefront({
                 onClick={() => setLoginOpen(true)}
                 className="rounded-full border border-cream/20 px-4 py-2 text-sm font-extrabold transition hover:border-brasa hover:text-brasa2"
               >
-                Entrar
+                Entrar / Cadastrar
               </button>
             )}
             <button
@@ -481,6 +490,26 @@ export default function Storefront({
             </div>
           )}
 
+          {account && !accountComplete && (
+            <section className="mt-5 rounded-3xl border border-amber-500/50 bg-amber-500/10 p-5" aria-label="Complete seu cadastro">
+              <h2 className="text-xl font-black">Falta pouco, {firstName}: complete seu cadastro</h2>
+              <p className="mt-1 text-sand">
+                Telefone, endereço e confirmação de e-mail ou telefone para
+                pedir em 1 toque, sem redigitar nada.
+              </p>
+              <button
+                className={`${btnPrimary} mt-4 w-full sm:w-auto`}
+                onClick={() => {
+                  setRegistrationFromCheckout(false);
+                  setRegistrationDismissedFor(null);
+                  setRegistrationOpen(true);
+                }}
+              >
+                Completar cadastro
+              </button>
+            </section>
+          )}
+
           {!account && (
             <section className="relative mt-5 overflow-hidden rounded-3xl border border-brasa/40 bg-gradient-to-r from-brasa/25 via-panel to-panel p-5 sm:p-6" aria-label="Entrar na conta">
               <div className="relative z-10 max-w-xl">
@@ -494,7 +523,12 @@ export default function Storefront({
                     ? ` — e ${settings.loyalty.cashbackPercent}% de cashback a cada pedido entregue.`
                     : "."}
                 </p>
-                <GoogleLoginButton onClick={() => setLoginOpen(true)} className="mt-4 w-full sm:w-auto" />
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <GoogleLoginButton onClick={() => openLogin()} className="w-full sm:w-auto" />
+                  <button className={`${btnPrimary} w-full sm:w-auto`} onClick={() => openLogin(true)}>
+                    Criar conta com e-mail
+                  </button>
+                </div>
                 <p className="mt-2.5 text-xs text-sand">
                   Prefere sem conta? Pode pedir como visitante, sem problema.
                 </p>
@@ -660,7 +694,8 @@ export default function Storefront({
       {view === "conta" && (
         <AccountView
           toast={toast}
-          onLogin={() => setLoginOpen(true)}
+          onLogin={() => openLogin()}
+          onCreateAccount={() => openLogin(true)}
           onCompleteRegistration={() => {
             setRegistrationFromCheckout(false);
             setRegistrationOpen(true);
@@ -732,7 +767,7 @@ export default function Storefront({
       )}
 
       {loginOpen && (
-        <LoginModal onClose={() => setLoginOpen(false)} toast={toast} />
+        <LoginModal onClose={() => setLoginOpen(false)} toast={toast} initialCreating={loginCreating} />
       )}
 
       {registrationOpen && account && !accountComplete && (
