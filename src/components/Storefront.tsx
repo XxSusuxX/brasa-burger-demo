@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Order, Product } from "@/lib/types";
 import {
+  BADGE_LABEL,
   STATUS_FLOW,
   STATUS_LABEL,
   isStoreOpen,
@@ -13,6 +14,8 @@ import {
   uid,
 } from "@/lib/types";
 import { EmptyState, Field, Modal, btnGhost, btnPrimary, inputCls } from "./ui";
+import { captureOrigin } from "@/lib/tracking";
+import type { OrderOrigin } from "@/lib/types";
 
 interface CartLine {
   key: string;
@@ -32,7 +35,7 @@ export default function Storefront({
   onGoAdmin: () => void;
   toast: (msg: string) => void;
 }) {
-  const { state, placeOrder } = useStore();
+  const { state, placeOrder, track } = useStore();
   const { settings } = state;
   const open = isStoreOpen(settings);
 
@@ -42,6 +45,48 @@ export default function Storefront({
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [confirmed, setConfirmed] = useState<Order | null>(null);
+  const [restoredCart, setRestoredCart] = useState(false);
+  const [mesa, setMesa] = useState<number | null>(null);
+  const [origin, setOrigin] = useState<OrderOrigin>({ label: "Direto" });
+  const [repeatPhone, setRepeatPhone] = useState("");
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const pageViewSent = useRef(false);
+
+  // Origem da visita (UTM/fbclid), modo mesa (?mesa=N), carrinho salvo e PageView
+  useEffect(() => {
+    setOrigin(captureOrigin());
+    const params = new URLSearchParams(window.location.search);
+    const mesaParam = Number(params.get("mesa"));
+    if (mesaParam > 0) setMesa(mesaParam);
+    try {
+      const savedCart = window.localStorage.getItem("brasa-burger-cart-v2");
+      if (savedCart) {
+        const parsed = JSON.parse(savedCart) as CartLine[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setCart(parsed);
+          setRestoredCart(true);
+        }
+      }
+      const savedPhone = window.localStorage.getItem("brasa-burger-phone");
+      if (savedPhone) setRepeatPhone(savedPhone);
+    } catch { /* ignore */ }
+    if (!pageViewSent.current) {
+      pageViewSent.current = true;
+      track("PageView", { detail: mesaParam > 0 ? `Mesa ${mesaParam}` : "Cardápio online" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("brasa-burger-cart-v2", JSON.stringify(cart));
+    } catch { /* ignore */ }
+  }, [cart]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
 
   const categories = useMemo(
     () => state.categories.filter((c) => c.active).sort((a, b) => a.order - b.order),
@@ -87,8 +132,84 @@ export default function Storefront({
       return;
     }
     setCart((prev) => [...prev, { ...line, key: uid() }]);
+    setRestoredCart(false);
+    track("AddToCart", {
+      value: Math.round(productPrice(product) * line.qty * 100) / 100,
+      content_name: product.name,
+      content_ids: [product.id],
+      num_items: line.qty,
+      detail: `${line.qty}× ${product.name}`,
+    });
     toast(`${product.name} adicionado ao pedido`);
   }
+
+  function openDetail(product: Product) {
+    setDetail(product);
+    track("ViewContent", {
+      value: productPrice(product),
+      content_name: product.name,
+      content_ids: [product.id],
+      detail: product.name,
+    });
+  }
+
+  function openCart() {
+    setCartOpen(true);
+    setRestoredCart(false);
+    track("InitiateCheckout", {
+      value: Math.round(subtotal * 100) / 100,
+      num_items: cartCount,
+      detail: `${cartCount} ${cartCount === 1 ? "item" : "itens"} no carrinho`,
+    });
+  }
+
+  function repeatLastOrder() {
+    const phone = repeatPhone.replace(/\D/g, "");
+    if (phone.length < 10) return toast("Informe seu telefone com DDD para repetir o pedido");
+    try { window.localStorage.setItem("brasa-burger-phone", repeatPhone); } catch { /* ignore */ }
+    const last = state.orders.find(
+      (o) => o.phone.replace(/\D/g, "") === phone && o.status !== "cancelado",
+    );
+    if (!last) return toast("Não achei pedido anterior com esse telefone (dica da demo: 44999990001)");
+    const lines: CartLine[] = [];
+    let skipped = 0;
+    for (const item of last.items) {
+      const product = state.products.find((x) => x.id === item.productId);
+      if (!product || !product.active || product.stock <= 0) { skipped += 1; continue; }
+      const extraIds = item.extras
+        .map((e) => state.extras.find((x) => x.name === e.name)?.id)
+        .filter(Boolean) as string[];
+      lines.push({
+        key: uid(),
+        productId: product.id,
+        qty: Math.min(item.qty, product.stock),
+        extraIds,
+        point: item.point,
+        obs: item.obs,
+      });
+    }
+    if (lines.length === 0) return toast("Os itens do último pedido estão esgotados agora");
+    setCart(lines);
+    toast(
+      skipped > 0
+        ? `Pedido repetido sem ${skipped} item(ns) esgotado(s) — confira e finalize`
+        : "Seu último pedido voltou para o carrinho 🎉",
+    );
+    openCart();
+  }
+
+  const offerProducts = activeProducts.filter((p) => p.offerOfDay && p.stock > 0);
+  const offerEnds = (() => {
+    const [h, m] = settings.offer.endsAtTime.split(":").map(Number);
+    const end = new Date();
+    end.setHours(h || 23, m || 59, 0, 0);
+    return end.getTime();
+  })();
+  const offerMsLeft = offerEnds - nowTick;
+  const offerCountdown =
+    offerMsLeft > 0
+      ? `${Math.floor(offerMsLeft / 3600000)}h ${String(Math.floor((offerMsLeft % 3600000) / 60000)).padStart(2, "0")}min`
+      : null;
 
   return (
     <div>
@@ -127,6 +248,11 @@ export default function Storefront({
               <span>Entrega {settings.etaDefault}</span>
               <span>Pix, cartão e dinheiro</span>
             </div>
+            {mesa != null && (
+              <p className="mt-5 inline-block rounded-full bg-emerald-500/15 px-4 py-2 font-extrabold text-emerald-400">
+                🪑 Você está na Mesa {mesa} — peça pelo cardápio, sem taxa de entrega
+              </p>
+            )}
             <p className="mt-5 max-w-lg rounded-xl border border-dashed border-brasa2/40 bg-panel px-4 py-3 text-sm text-brasa2">
               Projeto demonstrativo — empresa fictícia criada por Gabriel
               Suenaga para portfólio. Explore a loja e a{" "}
@@ -143,6 +269,80 @@ export default function Storefront({
               alt="Burger artesanal com queijo derretido"
               className="aspect-[4/3] w-full object-cover"
             />
+          </div>
+        </div>
+      </section>
+
+      {restoredCart && cart.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/50 bg-amber-500/10 px-5 py-4">
+            <p className="font-bold text-amber-200">
+              🛒 Você deixou itens no carrinho ({cartCount} {cartCount === 1 ? "item" : "itens"} · {money(subtotal)}). Quer continuar de onde parou?
+            </p>
+            <div className="flex gap-2">
+              <button onClick={openCart} className={btnPrimary}>Continuar pedido</button>
+              <button
+                onClick={() => { setCart([]); setRestoredCart(false); toast("Carrinho limpo"); }}
+                className={btnGhost}
+              >
+                Limpar
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {settings.offer.enabled && offerProducts.length > 0 && offerCountdown && (
+        <section className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+          <div className="rounded-3xl border border-brasa/40 bg-gradient-to-r from-brasa/20 via-panel to-panel p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xl font-black">🔥 {settings.offer.title}</h2>
+              <span className="rounded-full bg-brasa px-3.5 py-1.5 text-sm font-extrabold text-[#1c1005]">
+                Termina em {offerCountdown}
+              </span>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {offerProducts.slice(0, 2).map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => openDetail(p)}
+                  className="flex items-center gap-3 rounded-2xl bg-coal/70 p-3 text-left transition hover:border hover:border-brasa"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.image} alt={p.name} loading="lazy" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
+                  <span className="min-w-0">
+                    <strong className="block truncate">{p.name}</strong>
+                    <span className="text-sm text-sand line-through">{money(p.price)}</span>{" "}
+                    <strong className="text-brasa2">{money(productPrice(p))}</strong>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+        <div className="flex flex-col gap-3 rounded-2xl border border-cream/10 bg-panel p-5 sm:flex-row sm:items-center">
+          <div className="flex-1">
+            <h2 className="font-extrabold">🔁 Pediu antes? Repete em 1 toque</h2>
+            <p className="text-sm text-sand">
+              Informe seu telefone e a gente monta o carrinho igual ao seu último pedido
+              {settings.loyalty.enabled && settings.loyalty.mode === "cashback"
+                ? ` — e você ainda ganha ${settings.loyalty.cashbackPercent}% de cashback a cada pedido entregue.`
+                : "."}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <input
+              value={repeatPhone}
+              onChange={(e) => setRepeatPhone(e.target.value)}
+              placeholder="(44) 99999-9999"
+              inputMode="tel"
+              aria-label="Telefone para repetir o último pedido"
+              className={`${inputCls} sm:w-52`}
+            />
+            <button onClick={repeatLastOrder} className={`${btnPrimary} shrink-0`}>Repetir pedido</button>
           </div>
         </div>
       </section>
@@ -188,7 +388,7 @@ export default function Storefront({
           <h3 className="mb-3 text-lg font-extrabold">⭐ Destaques da casa</h3>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {featured.slice(0, 4).map((p) => (
-              <ProductCard key={p.id} product={p} onOpen={() => setDetail(p)} compact />
+              <ProductCard key={p.id} product={p} onOpen={() => openDetail(p)} compact />
             ))}
           </div>
         </section>
@@ -204,7 +404,7 @@ export default function Storefront({
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visible.map((p) => (
-              <ProductCard key={p.id} product={p} onOpen={() => setDetail(p)} />
+              <ProductCard key={p.id} product={p} onOpen={() => openDetail(p)} />
             ))}
           </div>
         )}
@@ -268,7 +468,7 @@ export default function Storefront({
       {/* Barra de carrinho mobile */}
       {cartCount > 0 && !cartOpen && (
         <button
-          onClick={() => setCartOpen(true)}
+          onClick={openCart}
           className="fixed inset-x-4 bottom-4 z-[60] flex items-center justify-between rounded-full bg-brasa px-5 py-4 font-extrabold text-[#1c1005] shadow-2xl sm:left-auto sm:right-6 sm:w-80"
         >
           <span>Ver pedido · {cartCount} {cartCount === 1 ? "item" : "itens"}</span>
@@ -290,6 +490,9 @@ export default function Storefront({
 
       {cartOpen && (
         <CartDrawer
+          mesa={mesa}
+          origin={origin}
+          onSuggest={(product) => addToCart({ productId: product.id, qty: 1, extraIds: [] })}
           cart={cart}
           setCart={setCart}
           lineUnit={lineUnit}
@@ -314,12 +517,21 @@ export default function Storefront({
             </p>
             <p>
               Total de <strong className="text-cream">{money(confirmed.total)}</strong> ·{" "}
-              {confirmed.mode === "entrega"
-                ? `entrega em ${settings.etaDefault}`
-                : "retirada no balcão"}
+              {confirmed.scheduledFor
+                ? `agendado para ${new Date(confirmed.scheduledFor).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`
+                : confirmed.mode === "mesa"
+                  ? `mesa ${confirmed.tableNumber ?? ""} — já caiu na cozinha`
+                  : confirmed.mode === "entrega"
+                    ? `entrega em ${settings.etaDefault}`
+                    : "retirada no balcão"}
               . Guarde o código e o telefone para acompanhar o status aqui na
               página.
             </p>
+            {(confirmed.cashbackEarned ?? 0) > 0 && (
+              <p className="rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-bold text-emerald-400">
+                💰 Você vai ganhar {money(confirmed.cashbackEarned!)} de cashback quando o pedido for entregue.
+              </p>
+            )}
             {confirmed.payment === "pix" && (
               <p className="rounded-xl bg-coal px-4 py-3 text-sm">
                 Chave Pix (demonstração):{" "}
@@ -330,6 +542,7 @@ export default function Storefront({
               <a
                 className={btnPrimary}
                 target="_blank"
+                onClick={() => track("Contact", { value: confirmed.total, detail: `WhatsApp do pedido ${confirmed.code}` })}
                 rel="noreferrer"
                 href={`https://wa.me/${settings.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(
                   `Olá, ${settings.storeName}! Fiz o pedido ${confirmed.code} pelo cardápio online. Total: ${money(confirmed.total)}.`,
@@ -382,12 +595,21 @@ function ProductCard({
         )}
         {product.promoPrice != null && product.promoPrice < product.price && (
           <span className="absolute right-3 top-3 rounded-full bg-emerald-500 px-3 py-1 text-xs font-extrabold text-[#062b16]">
-            PROMOÇÃO
+            {product.offerOfDay ? "OFERTA DO DIA" : "PROMOÇÃO"}
           </span>
         )}
       </div>
       <div className="flex flex-1 flex-col gap-1.5 p-4">
         <h3 className="font-extrabold leading-snug">{product.name}</h3>
+        {(product.badges?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {product.badges!.map((b) => (
+              <span key={b} className="rounded-full bg-brasa/15 px-2.5 py-0.5 text-[11px] font-extrabold text-brasa2">
+                {BADGE_LABEL[b]}
+              </span>
+            ))}
+          </div>
+        )}
         <p className="flex-1 text-sm text-sand">{product.description}</p>
         <div className="mt-2 flex items-center justify-between gap-3">
           <div>
@@ -554,6 +776,9 @@ function ProductModal({
 }
 
 function CartDrawer({
+  mesa,
+  origin,
+  onSuggest,
   cart,
   setCart,
   lineUnit,
@@ -563,6 +788,9 @@ function CartDrawer({
   placeOrder,
   toast,
 }: {
+  mesa: number | null;
+  origin: OrderOrigin;
+  onSuggest: (product: Product) => void;
   cart: CartLine[];
   setCart: React.Dispatch<React.SetStateAction<CartLine[]>>;
   lineUnit: (line: CartLine) => number;
@@ -572,7 +800,7 @@ function CartDrawer({
   placeOrder: ReturnType<typeof useStore>["placeOrder"];
   toast: (msg: string) => void;
 }) {
-  const { state } = useStore();
+  const { state, update, track } = useStore();
   const { settings } = state;
   const open = isStoreOpen(settings);
   const zones = state.zones.filter((z) => z.active);
@@ -590,11 +818,73 @@ function CartDrawer({
   const [couponInput, setCouponInput] = useState("");
   const [couponCode, setCouponCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [when, setWhen] = useState<"agora" | "agendar">("agora");
+  const [scheduledFor, setScheduledFor] = useState("");
+  const [useCashback, setUseCashback] = useState(true);
 
+  const effectiveMode = mesa != null ? "mesa" : mode;
   const zone = zones.find((z) => z.id === zoneId);
-  const fee = mode === "entrega" ? zone?.fee ?? 0 : 0;
+  const fee = effectiveMode === "entrega" ? zone?.fee ?? 0 : 0;
   const minOrder =
-    mode === "entrega" ? zone?.minOrder ?? settings.minOrderDefault : 0;
+    effectiveMode === "entrega" ? zone?.minOrder ?? settings.minOrderDefault : 0;
+
+  // Fidelidade: saldo pelo telefone informado
+  const phoneDigits = phone.replace(/\D/g, "");
+  const loyaltyAccount = state.loyalty.find((a) => a.phone === phoneDigits);
+  const loyaltyBalance = !settings.loyalty.enabled
+    ? 0
+    : settings.loyalty.mode === "cashback"
+      ? loyaltyAccount?.balance ?? 0
+      : Math.round((loyaltyAccount?.points ?? 0) * settings.loyalty.pointValue * 100) / 100;
+
+  // Venda sugestiva: bebidas, acompanhamentos e sobremesas fora do carrinho
+  const suggestCats = state.categories
+    .filter((c) => /bebida|acompanhamento|sobremesa/i.test(c.name))
+    .map((c) => c.id);
+  const suggestions = state.products
+    .filter(
+      (p) =>
+        p.active &&
+        p.stock > 0 &&
+        suggestCats.includes(p.categoryId) &&
+        !cart.some((l) => l.productId === p.id),
+    )
+    .slice(0, 4);
+
+  // Carrinho abandonado: registra para recuperação quando há telefone válido
+  useEffect(() => {
+    if (cart.length === 0 || phoneDigits.length < 10) return;
+    const timer = setTimeout(() => {
+      update((draft) => {
+        const summary = cart
+          .map((l) => `${l.qty}× ${draft.products.find((x) => x.id === l.productId)?.name ?? "item"}`)
+          .join(", ");
+        const existing = draft.abandonedCarts.find(
+          (c) => c.phone.replace(/\D/g, "") === phoneDigits && !c.demo,
+        );
+        if (existing) {
+          existing.name = name.trim() || existing.name;
+          existing.summary = summary;
+          existing.total = Math.round(subtotal * 100) / 100;
+          existing.originLabel = origin.label;
+          existing.updatedAt = new Date().toISOString();
+        } else {
+          draft.abandonedCarts.unshift({
+            id: uid(),
+            name: name.trim() || "Cliente do cardápio",
+            phone: phoneDigits,
+            summary,
+            total: Math.round(subtotal * 100) / 100,
+            originLabel: origin.label,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        return draft;
+      });
+    }, 1200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart, phoneDigits, name, subtotal]);
 
   const coupon = couponCode
     ? state.coupons.find((c) => c.code.toUpperCase() === couponCode.toUpperCase())
@@ -604,7 +894,10 @@ function CartDrawer({
       ? Math.min(subtotal, (subtotal * coupon.value) / 100)
       : Math.min(subtotal, coupon.value)
     : 0;
-  const total = subtotal - discount + fee;
+  const cashbackUsed = useCashback
+    ? Math.min(loyaltyBalance, Math.max(0, subtotal - discount))
+    : 0;
+  const total = Math.max(0, subtotal - discount - cashbackUsed) + fee;
 
   function validateCoupon(code: string): string | null {
     const found = state.coupons.find(
@@ -650,17 +943,32 @@ function CartDrawer({
 
   function submit() {
     setError(null);
-    if (!open) return setError("A loja está fechada agora. Volte no horário de funcionamento.");
+    if (!open && when === "agora")
+      return setError("A loja está fechada agora. Agende para o horário de funcionamento ou volte mais tarde.");
+    if (when === "agendar") {
+      if (!scheduledFor) return setError("Escolha a data e o horário do agendamento.");
+      const whenDate = new Date(scheduledFor);
+      if (Number.isNaN(whenDate.getTime()) || whenDate.getTime() < Date.now() + 10 * 60000)
+        return setError("Agende para pelo menos 10 minutos a partir de agora.");
+      const dayHours = settings.hours[whenDate.getDay()];
+      const minutes = whenDate.getHours() * 60 + whenDate.getMinutes();
+      const [oh, om] = (dayHours?.open ?? "0:0").split(":").map(Number);
+      const [ch, cm] = (dayHours?.close ?? "0:0").split(":").map(Number);
+      if (!dayHours || dayHours.closed || minutes < oh * 60 + om || minutes > ch * 60 + cm)
+        return setError(
+          `Nesse dia/horário a loja não funciona (${dayHours?.day ?? ""}: ${dayHours?.closed ? "fechado" : `${dayHours?.open} às ${dayHours?.close}`}).`,
+        );
+    }
     if (cart.length === 0) return setError("Seu pedido está vazio.");
     if (!name.trim()) return setError("Informe seu nome para identificarmos o pedido.");
     if (phone.replace(/\D/g, "").length < 10)
       return setError("Informe um telefone/WhatsApp válido com DDD.");
-    if (mode === "entrega" && !zone) return setError("Escolha a zona de entrega.");
-    if (mode === "entrega" && address.trim().length < 8)
+    if (effectiveMode === "entrega" && !zone) return setError("Escolha a zona de entrega.");
+    if (effectiveMode === "entrega" && address.trim().length < 8)
       return setError("Informe o endereço completo de entrega.");
     if (subtotal < minOrder)
       return setError(
-        `Pedido mínimo de ${money(minOrder)} para ${mode === "entrega" ? "esta zona" : "retirada"}. Faltam ${money(minOrder - subtotal)}.`,
+        `Pedido mínimo de ${money(minOrder)} para esta zona. Faltam ${money(minOrder - subtotal)}.`,
       );
     if (couponCode) {
       const problem = validateCoupon(couponCode);
@@ -679,10 +987,15 @@ function CartDrawer({
     const order = placeOrder({
       customerName: name.trim(),
       phone: phone.replace(/\D/g, ""),
-      mode,
-      zoneId: mode === "entrega" ? zone?.id : undefined,
-      zoneName: mode === "entrega" ? zone?.name : undefined,
-      address: mode === "entrega" ? address.trim() : undefined,
+      mode: effectiveMode,
+      channel: mesa != null ? "mesa" : "cardapio",
+      origin,
+      tableNumber: mesa ?? undefined,
+      scheduledFor: when === "agendar" ? new Date(scheduledFor).toISOString() : undefined,
+      cashbackUsed: cashbackUsed > 0 ? Math.round(cashbackUsed * 100) / 100 : undefined,
+      zoneId: effectiveMode === "entrega" ? zone?.id : undefined,
+      zoneName: effectiveMode === "entrega" ? zone?.name : undefined,
+      address: effectiveMode === "entrega" ? address.trim() : undefined,
       payment,
       changeFor:
         payment === "dinheiro" && changeFor ? Number(changeFor.replace(",", ".")) : undefined,
@@ -693,6 +1006,7 @@ function CartDrawer({
           productId: product.id,
           name: product.name,
           unitPrice: productPrice(product),
+          cost: product.cost ?? 0,
           qty: line.qty,
           extras: line.extraIds.map((id) => {
             const extra = state.extras.find((e) => e.id === id)!;
@@ -707,6 +1021,13 @@ function CartDrawer({
       fee,
       total,
       couponCode: couponCode ?? undefined,
+    });
+    try { window.localStorage.setItem("brasa-burger-phone", phone); } catch { /* ignore */ }
+    track("Purchase", {
+      value: order.total,
+      content_ids: order.items.map((i) => i.productId),
+      num_items: order.items.reduce((sum, i) => sum + i.qty, 0),
+      detail: `Pedido ${order.code} · origem ${origin.label}`,
     });
     onConfirmed(order);
   }
@@ -730,11 +1051,15 @@ function CartDrawer({
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {!open && (
+          {!open && when === "agora" && (
             <p className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
               A loja está fechada agora ({todayHoursLabel(settings).toLowerCase()}).
-              Você pode montar o pedido, mas a finalização abre no horário de
-              funcionamento.
+              Você pode agendar o pedido para o horário de funcionamento aqui embaixo.
+            </p>
+          )}
+          {mesa != null && (
+            <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 font-bold text-emerald-300">
+              🪑 Pedido da Mesa {mesa} — sem taxa de entrega, cai direto na cozinha.
             </p>
           )}
 
@@ -790,6 +1115,32 @@ function CartDrawer({
             </div>
           )}
 
+          {cart.length > 0 && suggestions.length > 0 && (
+            <div>
+              <span className="mb-2 block text-sm font-semibold text-sand">
+                🍟 Complete seu pedido
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {suggestions.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => onSuggest(p)}
+                    className="flex items-center gap-2.5 rounded-2xl bg-panel2 p-2.5 text-left transition hover:border hover:border-brasa"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.image} alt={p.name} loading="lazy" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
+                    <span className="min-w-0 flex-1">
+                      <strong className="block truncate text-sm">{p.name}</strong>
+                      <span className="text-sm font-bold text-brasa2">+ {money(productPrice(p))}</span>
+                    </span>
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brasa font-black text-[#1c1005]">+</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {mesa == null && (
           <div>
             <span className="mb-2 block text-sm font-semibold text-sand">
               Como você quer receber?
@@ -820,7 +1171,9 @@ function CartDrawer({
             </div>
           </div>
 
-          {mode === "entrega" && (
+          )}
+
+          {effectiveMode === "entrega" && (
             <Field label="Zona de entrega">
               <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className={inputCls}>
                 {zones.map((z) => (
@@ -841,7 +1194,7 @@ function CartDrawer({
             </Field>
           </div>
 
-          {mode === "entrega" && (
+          {effectiveMode === "entrega" && (
             <Field label="Endereço de entrega">
               <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rua, número, bairro e referência" className={inputCls} autoComplete="street-address" />
             </Field>
@@ -871,6 +1224,53 @@ function CartDrawer({
           </Field>
 
           <div>
+            <span className="mb-2 block text-sm font-semibold text-sand">Quando?</span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setWhen("agora")}
+                className={`rounded-xl border px-3 py-3 font-extrabold ${when === "agora" ? "border-brasa bg-brasa text-[#1c1005]" : "border-cream/15 text-sand"}`}
+              >
+                Pedir agora
+              </button>
+              <button
+                onClick={() => setWhen("agendar")}
+                className={`rounded-xl border px-3 py-3 font-extrabold ${when === "agendar" ? "border-brasa bg-brasa text-[#1c1005]" : "border-cream/15 text-sand"}`}
+              >
+                📅 Agendar
+              </button>
+            </div>
+            {when === "agendar" && (
+              <div className="mt-3">
+                <Field label="Data e horário (dentro do funcionamento)">
+                  <input
+                    type="datetime-local"
+                    value={scheduledFor}
+                    onChange={(e) => setScheduledFor(e.target.value)}
+                    className={inputCls}
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
+
+          {settings.loyalty.enabled && loyaltyBalance > 0 && (
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3">
+              <span className="font-bold text-emerald-300">
+                💰 Você tem {money(loyaltyBalance)} de {settings.loyalty.mode === "cashback" ? "cashback" : `saldo (${loyaltyAccount?.points ?? 0} pontos)`}
+                <span className="block text-sm font-semibold text-emerald-200/80">
+                  Usar {money(Math.min(loyaltyBalance, Math.max(0, subtotal - discount)))} de desconto neste pedido
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={useCashback}
+                onChange={(e) => setUseCashback(e.target.checked)}
+                className="h-6 w-6 shrink-0 accent-emerald-500"
+              />
+            </label>
+          )}
+
+          <div>
             <span className="mb-2 block text-sm font-semibold text-sand">Cupom de desconto</span>
             <div className="flex gap-2">
               <input
@@ -895,8 +1295,11 @@ function CartDrawer({
             {discount > 0 && (
               <div className="flex justify-between text-emerald-400"><span>Desconto</span><span>−{money(discount)}</span></div>
             )}
+            {cashbackUsed > 0 && (
+              <div className="flex justify-between text-emerald-400"><span>Cashback usado</span><span>−{money(cashbackUsed)}</span></div>
+            )}
             <div className="flex justify-between">
-              <span>{mode === "entrega" ? "Taxa de entrega" : "Retirada"}</span>
+              <span>{effectiveMode === "entrega" ? "Taxa de entrega" : effectiveMode === "mesa" ? "Mesa" : "Retirada"}</span>
               <span>{money(fee)}</span>
             </div>
             {minOrder > 0 && subtotal < minOrder && cart.length > 0 && (
@@ -930,7 +1333,9 @@ function CartDrawer({
 }
 
 function Tracking({ toast }: { toast: (msg: string) => void }) {
-  const { state } = useStore();
+  const { state, update, track } = useStore();
+  const [stars, setStars] = useState(0);
+  const [comment, setComment] = useState("");
   const [code, setCode] = useState("");
   const [phone, setPhone] = useState("");
   const [found, setFound] = useState<Order | null | "none">(null);
@@ -982,7 +1387,12 @@ function Tracking({ toast }: { toast: (msg: string) => void }) {
           </div>
           <p className="mt-1 text-sm text-sand">
             {new Date(live.createdAt).toLocaleString("pt-BR")} ·{" "}
-            {live.mode === "entrega" ? `Entrega — ${live.zoneName ?? ""}` : "Retirada no balcão"} ·{" "}
+            {live.mode === "entrega"
+              ? `Entrega — ${live.zoneName ?? ""}`
+              : live.mode === "mesa"
+                ? `Mesa ${live.tableNumber ?? ""}`
+                : "Retirada no balcão"}{" "}
+            ·{" "}
             {live.payment === "pix" ? "Pix" : live.payment === "cartao" ? "Cartão" : "Dinheiro"}
           </p>
           <ul className="mt-3 space-y-1 text-sm text-sand">
@@ -994,6 +1404,18 @@ function Tracking({ toast }: { toast: (msg: string) => void }) {
               </li>
             ))}
           </ul>
+
+          {live.scheduledFor && live.status !== "entregue" && live.status !== "cancelado" && (
+            <p className="mt-3 rounded-xl bg-brasa/10 px-4 py-3 font-bold text-brasa2">
+              📅 Agendado para {new Date(live.scheduledFor).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+            </p>
+          )}
+          {live.driverName && live.mode === "entrega" && live.status !== "cancelado" && (
+            <p className="mt-3 rounded-xl bg-panel2 px-4 py-3 font-bold">
+              🛵 Entregador: {live.driverName}
+              {live.status === "saiu" ? " — já saiu com seu pedido!" : ""}
+            </p>
+          )}
 
           {live.status === "cancelado" ? (
             <p className="mt-5 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 font-bold text-red-300">
@@ -1027,6 +1449,65 @@ function Tracking({ toast }: { toast: (msg: string) => void }) {
               })}
             </ol>
           )}
+
+          {live.status === "entregue" &&
+            (live.rating ? (
+              <p className="mt-5 rounded-xl bg-emerald-500/10 px-4 py-3 font-bold text-emerald-300">
+                ⭐ Você avaliou com {live.rating.stars} {live.rating.stars === 1 ? "estrela" : "estrelas"}. Obrigado!
+              </p>
+            ) : (
+              <div className="mt-5 rounded-2xl bg-panel2 p-4">
+                <p className="font-extrabold">Como foi seu pedido?</p>
+                <div className="mt-2 flex gap-1" role="radiogroup" aria-label="Avaliação em estrelas">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      onClick={() => setStars(n)}
+                      aria-label={`${n} ${n === 1 ? "estrela" : "estrelas"}`}
+                      className={`text-3xl leading-none transition ${n <= stars ? "text-brasa2" : "text-cream/25"}`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  rows={2}
+                  placeholder="Conta pra gente (opcional)…"
+                  className={`${inputCls} mt-3`}
+                />
+                <button
+                  className={`${btnPrimary} mt-3`}
+                  disabled={stars === 0}
+                  onClick={() => {
+                    update((draft) => {
+                      const order = draft.orders.find((o) => o.id === live.id);
+                      if (order)
+                        order.rating = {
+                          stars,
+                          comment: comment.trim() || undefined,
+                          at: new Date().toISOString(),
+                        };
+                      return draft;
+                    });
+                    toast("Avaliação enviada. Obrigado! ⭐");
+                  }}
+                >
+                  Enviar avaliação
+                </button>
+              </div>
+            ))}
+
+          <a
+            className={`${btnGhost} mt-5`}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => track("Contact", { detail: `WhatsApp no acompanhamento ${live.code}` })}
+            href={`https://wa.me/${state.settings.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(`Olá! Quero falar sobre o pedido ${live.code}.`)}`}
+          >
+            Falar com a loja no WhatsApp
+          </a>
         </div>
       )}
     </section>
