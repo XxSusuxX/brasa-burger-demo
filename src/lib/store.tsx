@@ -52,10 +52,10 @@ function loadInitial(): AppState {
   return buildSeed();
 }
 
-/** Traz estados salvos de versões anteriores para o formato v3 sem apagar a demo do visitante. */
+/** Traz estados salvos de versões anteriores para o formato v4 sem apagar a demo do visitante. */
 function migrate(parsed: AppState): AppState {
   const seed = buildSeed();
-  const state: AppState = { ...seed, ...parsed, version: 3 };
+  const state: AppState = { ...seed, ...parsed, version: 4 };
   state.settings = {
     ...seed.settings,
     ...parsed.settings,
@@ -73,6 +73,29 @@ function migrate(parsed: AppState): AppState {
   state.sessionCustomerId = parsed.sessionCustomerId ?? null;
   if (state.sessionCustomerId && !state.accounts.some((a) => a.id === state.sessionCustomerId))
     state.sessionCustomerId = null;
+  // v4: detector de conta completa. Contas demo já nascem completas e
+  // confirmadas; contas reais antigas ganham os campos novos sem apagar
+  // nada — quem estiver incompleto cai na tela de cadastro ao abrir.
+  for (const account of state.accounts) {
+    account.addresses = account.addresses ?? [];
+    account.favoriteProductIds = account.favoriteProductIds ?? [];
+    if (account.demo) {
+      const seedAccount = seed.accounts.find((a) => a.id === account.id);
+      account.emailVerified = account.emailVerified ?? true;
+      account.emailVerifiedVia = account.emailVerifiedVia ?? "demo";
+      account.phoneVerified = account.phoneVerified ?? true;
+      account.termsAcceptedAt =
+        account.termsAcceptedAt ?? seedAccount?.termsAcceptedAt ?? account.createdAt;
+      account.registrationCompletedAt =
+        account.registrationCompletedAt ?? account.termsAcceptedAt;
+      for (const address of account.addresses) {
+        const seedAddress = seedAccount?.addresses.find((a) => a.id === address.id);
+        address.cep = address.cep ?? seedAddress?.cep;
+        address.city = address.city ?? seedAddress?.city;
+        address.uf = address.uf ?? seedAddress?.uf;
+      }
+    }
+  }
   for (const product of state.products) {
     const seedProduct = seed.products.find((x) => x.id === product.id);
     if (product.cost == null) product.cost = seedProduct?.cost ?? Math.round(product.price * 45) / 100;

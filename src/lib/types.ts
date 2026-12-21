@@ -144,9 +144,12 @@ export interface Order {
 export interface SavedAddress {
   id: string;
   label: string; // Casa, Trabalho…
+  cep?: string; // só dígitos
   street: string;
   number: string;
   district: string;
+  city?: string;
+  uf?: string;
   complement?: string;
   reference?: string;
   zoneId?: string;
@@ -154,6 +157,8 @@ export interface SavedAddress {
 }
 
 export type AccountProvider = "google" | "google-demo" | "cadastro";
+
+export type VerificationChannel = "email" | "telefone";
 
 export interface CustomerAccount {
   id: string;
@@ -167,12 +172,22 @@ export interface CustomerAccount {
   favoriteProductIds: string[];
   createdAt: string;
   demo?: boolean;
+  /** E-mail confirmado (claim email_verified do Google ou código). */
+  emailVerified?: boolean;
+  emailVerifiedVia?: "google" | "codigo" | "demo";
+  /** Telefone/WhatsApp confirmado por código. */
+  phoneVerified?: boolean;
+  /** Aceite de termos/LGPD no cadastro. */
+  termsAcceptedAt?: string;
+  /** Quando o cadastro foi completado (detector de conta completa). */
+  registrationCompletedAt?: string;
 }
 
 export function formatAddress(a: SavedAddress): string {
   return [
     `${a.street}, ${a.number}`,
     a.district,
+    a.city ? `${a.city}${a.uf ? `/${a.uf}` : ""}` : undefined,
     a.complement,
     a.reference ? `Ref.: ${a.reference}` : undefined,
   ]
