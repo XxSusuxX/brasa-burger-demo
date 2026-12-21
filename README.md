@@ -7,10 +7,17 @@ cupom, entrega por bairro, acompanhamento e painel do lojista.
 
 ## O que tem
 
-**Loja (cliente)**
+**Loja (cliente) — padrão de app de delivery**
+- Navegação de aplicativo: barra inferior flutuante no celular
+  (Início, Cardápio, Pedidos, Conta) e menu equivalente no topo no
+  desktop, com carrinho sempre acessível e badge de itens
+- Início com saudação/localização, busca em destaque, chips de
+  categoria com ícone, oferta do dia, favoritos e grade de cards
+  (imagem, coração de favorito, kcal, tempo de preparo e preço)
+- Detalhe do produto em tela cheia no celular: imagem grande,
+  descrição, personalizar (adicionais, ponto, observação), quantidade
+  e botão fixo "Adicionar • R$ X"
 - Status aberto/fechado por horário, com chave manual no painel
-- Busca, categorias e destaques; detalhe do produto com adicionais,
-  ponto da carne e observação
 - Estoque real: item esgotado não entra no pedido e a quantidade é
   limitada ao saldo disponível
 - Carrinho com cupom validado (validade, pedido mínimo, limite de usos),
@@ -22,7 +29,8 @@ cupom, entrega por bairro, acompanhamento e painel do lojista.
 - Oferta do dia com contagem regressiva e preço riscado; selos
   "Mais vendido", "Novo" e "Veggie" nos cards
 - "Complete seu pedido" no carrinho (bebidas, acompanhamentos e
-  sobremesa em 1 toque) e repetir o último pedido pelo telefone
+  sobremesa em 1 toque); repetir pedido em 1 toque pelo histórico da
+  conta (aba Pedidos)
 - Fidelidade: cashback (%) ou pontos por real, saldo por telefone,
   ganho na entrega e uso como desconto no checkout
 - Agendamento de pedido dentro do horário de funcionamento
@@ -30,6 +38,26 @@ cupom, entrega por bairro, acompanhamento e painel do lojista.
 - Carrinho que persiste ao voltar ("você deixou itens no carrinho") e
   lista de carrinhos abandonados com recuperação pelo WhatsApp
 - Avaliação com estrelas após a entrega, média no painel
+
+**Conta do cliente e login com Google (1 toque)**
+- Botão "Entrar com Google" na home, na aba Conta e no checkout (sem
+  bloquear a compra como visitante). Com um **Client ID configurado**
+  (Configurações do painel ou `NEXT_PUBLIC_GOOGLE_CLIENT_ID`), o login
+  é real, via Google Identity Services oficial, lendo nome/e-mail/foto
+  do token. Sem Client ID — caso desta demo pública — o botão abre um
+  **seletor de conta demonstrativo rotulado**, com contas fictícias e
+  opção de criar conta com nome/e-mail/telefone; nunca finge ser o
+  Google real
+- Conta salva: nome, e-mail, foto/avatar, telefone, **endereços com
+  CRUD** (apelido Casa/Trabalho, rua/número/bairro/complemento/
+  referência, zona e endereço padrão), favoritos, saldo de cashback e
+  histórico de pedidos
+- Checkout pré-preenchido para quem está logado: nome/telefone
+  automáticos e escolha entre endereços salvos, sem redigitar; dá para
+  salvar um endereço novo na conta durante o pedido. Visitante pede
+  digitando os dados e pode salvar tudo criando a conta no checkout
+- Pedidos feitos logado ficam no histórico da conta (sem guardar
+  código); acompanhamento por código + telefone continua para visitante
 
 **Marketing e rastreamento (Meta Ads)**
 - Aba **Marketing** no painel: Meta Pixel ID, Google Tag Manager e GA4
@@ -118,7 +146,12 @@ não de telas:
   estoque/cupom/total **no servidor** e baixa de estoque transacional.
 - **Autenticação**: login do lojista com Supabase Auth e autorização no
   servidor (RLS) — o admin aberto desta demo **não** pode ir para
-  produção, pois expõe pedidos e dados de clientes.
+  produção, pois expõe pedidos e dados de clientes. O login do cliente
+  com Google também muda de camada: o ID token é **validado no
+  servidor** (assinatura, `aud` = Client ID, emissor `accounts.google.com`,
+  expiração) e a sessão nasce no backend — ler o payload no navegador,
+  como a demo faz, não é prova de identidade. Endereços, favoritos e
+  histórico passam a viver no banco, ligados ao usuário.
 - **Pagamentos**: Pix com confirmação automática via gateway e webhook;
   cartão online se o cliente quiser sair do "pagar na entrega".
 - **Notificações**: WhatsApp oficial (API) para confirmação e mudança de
@@ -153,6 +186,23 @@ com seed versionado (`src/lib/seed.ts`).
    compra e montar públicos de quem viu o cardápio e não comprou.
 4. Para saber de qual anúncio veio cada pedido, gere o link na aba
    Marketing (com UTM) e cole esse link no anúncio.
+
+## Como ativar o login real com Google
+
+1. Em [console.cloud.google.com](https://console.cloud.google.com), crie
+   (ou abra) um projeto e configure a **tela de consentimento OAuth**
+   (nome da loja, e-mail de suporte, escopos básicos de perfil/e-mail).
+2. Em **APIs e serviços → Credenciais → Criar credenciais → ID do
+   cliente OAuth**, tipo **Aplicativo da Web**.
+3. Em **Origens JavaScript autorizadas**, adicione o domínio da loja
+   (ex.: `https://sualoja.com.br`; para testar, `http://localhost:3000`).
+4. Copie o **Client ID** (termina em `.apps.googleusercontent.com`) e
+   cole em **Configurações → Login com Google — Client ID** no painel,
+   ou defina `NEXT_PUBLIC_GOOGLE_CLIENT_ID` na hospedagem e faça um
+   novo deploy.
+5. Abra a loja e toque em **Entrar com Google**: o botão oficial do
+   Google aparece e o login passa a ser real. Sem Client ID, a loja
+   volta automaticamente ao seletor demonstrativo rotulado.
 
 > Empresa, pessoas, preços e pedidos são fictícios. Sem depoimentos,
 > avaliações ou números inventados como prova social. A base do funil

@@ -33,7 +33,7 @@ export default function Page() {
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-50 border-b border-cream/10 bg-coal/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <button onClick={goStore} className="text-left leading-none" aria-label="Brasa Burger — voltar à loja">
             <span className="text-xl font-black tracking-tight">
               BRASA<span className="text-brasa">BURGER</span>
@@ -85,7 +85,7 @@ export default function Page() {
       </main>
 
       <footer className="border-t border-cream/10">
-        <div className="mx-auto max-w-7xl space-y-3 px-4 py-8 pb-28 text-sm text-sand sm:px-6 sm:pb-8">
+        <div className="mx-auto max-w-7xl space-y-3 px-4 py-8 pb-36 text-sm text-sand sm:px-6 md:pb-8">
           <p>
             <strong className="text-cream">{state.settings.storeName}</strong> ·
             Hamburgueria artesanal · {state.settings.address}

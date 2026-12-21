@@ -1765,6 +1765,43 @@ function SettingsSection({ toast }: { toast: (m: string) => void }) {
         </div>
       </div>
 
+      <div className={cardCls}>
+        <h3 className="font-extrabold">Login do cliente com Google</h3>
+        <p className="mt-1 text-sm text-sand">
+          Cole o <strong className="text-cream">Client ID</strong> do Google
+          (termina em <code>.apps.googleusercontent.com</code>) para ativar o
+          login real em 1 toque na loja. Sem ele, o cliente entra pelo
+          seletor de conta demonstrativo, rotulado como demonstração.
+          Crie a credencial em console.cloud.google.com → APIs e serviços →
+          Credenciais → ID do cliente OAuth (tipo: aplicativo da Web),
+          autorizando a origem do seu domínio. Também dá para definir pela
+          variável <code>NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> na hospedagem.
+        </p>
+        <div className="mt-3 max-w-xl">
+          <Field label="Login com Google — Client ID">
+            <input
+              value={s.googleClientId ?? ""}
+              onChange={(e) => patch({ googleClientId: e.target.value.trim() })}
+              placeholder="1234567890-abc123.apps.googleusercontent.com"
+              className={inputCls}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </Field>
+          <p className="mt-2 text-sm font-bold">
+            {s.googleClientId
+              ? /^[\w-]+\.apps\.googleusercontent\.com$/.test(s.googleClientId)
+                ? <span className="text-emerald-400">Client ID válido — login real do Google ativo na loja.</span>
+                : <span className="text-amber-400">Formato estranho: confira se copiou o Client ID inteiro.</span>
+              : <span className="text-sand">Nenhum Client ID: a loja usa o login demonstrativo.</span>}
+          </p>
+          <p className="mt-1 text-xs text-sand">
+            Em produção, o token do Google é validado no servidor antes de
+            criar a sessão do cliente — nunca confie só no navegador.
+          </p>
+        </div>
+      </div>
+
       <div className="rounded-2xl border border-dashed border-brasa2/40 bg-panel p-5">
         <h3 className="font-extrabold">Dados da demonstração</h3>
         <p className="mt-1 text-sm text-sand">
