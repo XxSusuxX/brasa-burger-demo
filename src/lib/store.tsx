@@ -10,6 +10,7 @@ import React, {
   useState,
 } from "react";
 import { buildSeed } from "./seed";
+import { fetchSupabaseCatalog } from "./supabase";
 import { fireExternalEvent, type TrackParams } from "./tracking";
 import type { AppState, Order, OrderStatus } from "./types";
 import { uid } from "./types";
@@ -125,6 +126,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setState(loadInitial());
     hydrated.current = true;
     setReady(true);
+  }, []);
+
+  // Cardápio real do Supabase existente (somente leitura nesta fase):
+  // categorias/produtos/adicionais gerados substituem os do seed local.
+  // Sem rede ou banco vazio, fetchSupabaseCatalog devolve null e a loja
+  // segue com o seed, sem quebrar. Edições do admin continuam locais e
+  // são sobrescritas na próxima abertura — escrita no banco exige
+  // supabase/adaptacao.sql + login admin (ver README).
+  const catalogFetched = useRef(false);
+  useEffect(() => {
+    if (catalogFetched.current) return;
+    catalogFetched.current = true;
+    let cancelled = false;
+    fetchSupabaseCatalog().then((catalog) => {
+      if (cancelled || !catalog) return;
+      setState((prev) => ({
+        ...prev,
+        categories: catalog.categories,
+        products: catalog.products,
+        extras: catalog.extras,
+      }));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {

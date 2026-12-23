@@ -115,13 +115,70 @@ cupom, entrega por bairro, acompanhamento e painel do lojista.
 
 ## Arquitetura desta demo pública
 
-Sem backend externo: **todo o estado vive no `localStorage` do navegador**
-de cada visitante, com seed realista (produtos, zonas, cupons e pedidos de
-exemplo marcados como demo) e botão **"Restaurar dados da demonstração"**
-no painel. Cada visitante tem sua própria sandbox — ninguém vandaliza a
-demo de outro, nenhum dado real é coletado e não há custo de servidor.
+O **cardápio vem do Supabase existente** (ver seção própria abaixo):
+categorias e produtos reais substituem os do seed ao abrir a loja.
+O restante do estado (pedidos, contas, configurações, caixa…) ainda vive
+no `localStorage` do navegador de cada visitante, com seed realista
+(zonas, cupons e pedidos de exemplo marcados como demo) e botão
+**"Restaurar dados da demonstração"** no painel. Sem rede ou com o banco
+indisponível, a loja volta ao seed local sem quebrar.
 
 Isso é uma decisão de demonstração, não a arquitetura de produção.
+
+## Supabase (banco existente, reaproveitado)
+
+A loja lê — **somente leitura, nesta fase** — as tabelas `categories` e
+`products` que já existiam no projeto Supabase do Gabriel
+(`lkkdfxiedmgfztmlmpsn.supabase.co`, com Risoles Caseiro, Batata Frita
+etc.). Nada foi apagado nem renomeado no banco.
+
+Como funciona (`src/lib/supabase.ts`, REST com `fetch`, sem SDK):
+
+- Ao carregar, busca categorias ativas ordenadas por `position` e
+  produtos com `is_active = true`, e substitui categorias/produtos do
+  estado local por esses dados reais.
+- Mapeamento: preço da loja = `price_medium`; `price_large` maior vira
+  o adicional gerado **"Tamanho grande"** com a diferença de preço;
+  `image_url` nula usa imagem de reserva conforme a categoria; sem
+  coluna de estoque, usa 50 para não travar a venda; os 4 primeiros
+  produtos nascem como destaque.
+- Falha de rede/banco vazio → a loja segue com o seed local.
+- **O admin ainda edita localmente** (localStorage): editar produto no
+  painel não grava no banco e a edição é sobrescrita na próxima
+  abertura pelos dados do Supabase.
+
+Conexão: URL e **publishable key** ficam como padrão no código — a
+publishable key é pública por design, quem protege os dados é o RLS no
+banco. Para apontar para outro projeto, defina no ambiente (Vercel ou
+`.env.local`) e faça novo deploy:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+A **service_role/secret key nunca** vai para o navegador, para o código
+nem para o chat — se um dia for necessária, só em variável de ambiente
+de servidor.
+
+### Próximos passos para escrita real
+
+1. Rodar **`supabase/adaptacao.sql`** no SQL Editor do projeto. É
+   aditivo e seguro: adiciona colunas opcionais em `products`
+   (estoque, custo, promo, badges, destaque, kcal, tempo de preparo),
+   cria `profiles`, `addresses`, `coupons`, `delivery_zones` e
+   `store_settings`, liga RLS (leitura pública do cardápio/config,
+   cliente só os próprios dados, admin via `profiles.role = 'admin'`)
+   e coloca `orders` no Realtime. **Não rode o antigo
+   `supabase/schema.sql`** — ele conflita com as tabelas existentes.
+2. Ativar **Supabase Auth com Google** no painel do Supabase
+   (Authentication → Providers → Google, com o Client ID/secret do
+   Google Cloud colados lá dentro) e promover a conta do lojista a
+   admin (instrução no fim do `adaptacao.sql`).
+3. Com login admin, ligar a **escrita**: admin gravando
+   produtos/categorias/configurações no banco, pedidos caindo em
+   `orders` (conferir antes as colunas atuais dela) e painel/KDS
+   recebendo em tempo real.
 
 ## Rodando localmente
 
@@ -144,7 +201,9 @@ npm start
    (ex.: `brasa-burger-demo`).
 2. Na Vercel, **Add New → Project** e importe o repositório.
    O preset Next.js é detectado automaticamente; não há variáveis de
-   ambiente obrigatórias.
+   ambiente obrigatórias (a conexão Supabase tem padrão no código;
+   `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+   só servem para sobrescrever o projeto — ver seção Supabase).
 3. Deploy. O nome do projeto define o domínio `*.vercel.app`
    (confirme a disponibilidade na criação).
 4. No portfólio, aponte o botão "Ver demonstração" para esse domínio e
