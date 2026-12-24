@@ -16,6 +16,7 @@ import {
   uid,
 } from "@/lib/types";
 import { Marketing } from "./AdminMarketing";
+import AdminSyncBar from "./AdminSyncBar";
 import { CashRegister, Drivers, Kds, Pdv } from "./AdminOps";
 import { EmptyState, Field, Modal, btnGhost, btnPrimary, cardCls, inputCls } from "./ui";
 
@@ -63,9 +64,7 @@ export default function Admin({ toast }: { toast: (msg: string) => void }) {
           </p>
           <h2 className="mt-1 text-3xl font-black">Painel Brasa Burger</h2>
           <p className="mt-1 max-w-2xl text-sm text-sand">
-            Acesso liberado para demonstração, com dados fictícios salvos só no
-            seu navegador. Numa loja real, esta área teria login protegido e
-            autorização no servidor.
+            Cardápio vindo do Supabase. Sem login admin, edições ficam locais.
           </p>
         </div>
         <span
@@ -78,6 +77,8 @@ export default function Admin({ toast }: { toast: (msg: string) => void }) {
           {isStoreOpen(state.settings) ? "● Loja aberta" : "● Loja fechada"}
         </span>
       </div>
+
+      <AdminSyncBar toast={toast} />
 
       <div className="mt-6 flex flex-col gap-6 lg:flex-row">
         <nav

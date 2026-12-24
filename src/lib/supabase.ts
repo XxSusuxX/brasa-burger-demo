@@ -1,4 +1,4 @@
-import type { Category, Extra, Product, ProductBadge } from "./types";
+import type { Category, Coupon, Extra, Product, ProductBadge, Settings, Zone } from "./types";
 
 /**
  * Leitura do cardápio no Supabase EXISTENTE do Gabriel (reaproveitando as
@@ -229,6 +229,88 @@ export async function fetchSupabaseCatalog(
     return mapSupabaseCatalog(categories, products);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------------
+// Cupons, zonas e configurações do banco (tabelas do adaptacao.sql).
+// Só substituem o seed quando existem linhas/dados de verdade; tabela
+// vazia ou falha de rede mantém o comportamento local atual.
+// ---------------------------------------------------------------------
+export interface SupabaseCouponRow {
+  id: string; code: string; type?: string | null;
+  value?: number | string | null; min_order?: number | string | null;
+  expires_at?: string | null; active?: boolean | null;
+  usage_limit?: number | null; used_count?: number | null;
+}
+export interface SupabaseZoneRow {
+  id: string; name: string; fee?: number | string | null;
+  min_order?: number | string | null; eta?: string | null;
+  active?: boolean | null;
+}
+export interface SupabaseStoreData {
+  coupons: Coupon[] | null;
+  zones: Zone[] | null;
+  settings: Partial<Settings> | null;
+}
+
+export function mapSupabaseCoupons(rows: SupabaseCouponRow[]): Coupon[] | null {
+  const coupons = rows
+    .filter((r) => r && r.id && r.code)
+    .map((r) => ({
+      id: r.id,
+      code: r.code.toUpperCase(),
+      type: r.type === "fixed" ? ("fixed" as const) : ("percent" as const),
+      value: toNumber(r.value) ?? 0,
+      minOrder: toNumber(r.min_order) ?? 0,
+      expiresAt: r.expires_at ?? "",
+      active: r.active !== false,
+      usageLimit: r.usage_limit ?? null,
+      usedCount: r.used_count ?? 0,
+    }));
+  return coupons.length ? coupons : null;
+}
+
+export function mapSupabaseZones(rows: SupabaseZoneRow[]): Zone[] | null {
+  const zones = rows
+    .filter((r) => r && r.id && r.name)
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      fee: toNumber(r.fee) ?? 0,
+      minOrder: toNumber(r.min_order) ?? 0,
+      eta: r.eta ?? "40-55 min",
+      active: r.active !== false,
+    }));
+  return zones.length ? zones : null;
+}
+
+export async function fetchSupabaseStoreData(
+  fetchFn: FetchFn = fetch,
+  timeoutMs = 15000,
+): Promise<SupabaseStoreData> {
+  const empty: SupabaseStoreData = { coupons: null, zones: null, settings: null };
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) return empty;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const [coupons, zones, settingsRows] = await Promise.all([
+      fetchRows<SupabaseCouponRow>("coupons", "select=*", fetchFn, controller.signal).catch(() => []),
+      fetchRows<SupabaseZoneRow>("delivery_zones", "select=*", fetchFn, controller.signal).catch(() => []),
+      fetchRows<{ data?: Partial<Settings> | null }>(
+        "store_settings", "select=data&id=eq.1", fetchFn, controller.signal,
+      ).catch(() => []),
+    ]);
+    const data = settingsRows[0]?.data;
+    return {
+      coupons: mapSupabaseCoupons(coupons),
+      zones: mapSupabaseZones(zones),
+      settings: data && Object.keys(data).length ? data : null,
+    };
+  } catch {
+    return empty;
   } finally {
     clearTimeout(timer);
   }

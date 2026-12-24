@@ -10,7 +10,7 @@ import React, {
   useState,
 } from "react";
 import { buildSeed } from "./seed";
-import { fetchSupabaseCatalog } from "./supabase";
+import { fetchSupabaseCatalog, fetchSupabaseStoreData } from "./supabase";
 import { fireExternalEvent, type TrackParams } from "./tracking";
 import type { AppState, Order, OrderStatus } from "./types";
 import { uid } from "./types";
@@ -146,6 +146,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         categories: catalog.categories,
         products: catalog.products,
         extras: catalog.extras,
+      }));
+    });
+    // Cupons/zonas/configurações do banco quando existirem (fallback seed).
+    fetchSupabaseStoreData().then((data) => {
+      if (cancelled) return;
+      setState((prev) => ({
+        ...prev,
+        coupons: data.coupons ?? prev.coupons,
+        zones: data.zones ?? prev.zones,
+        settings: data.settings
+          ? {
+              ...prev.settings,
+              ...data.settings,
+              marketing: { ...prev.settings.marketing, ...(data.settings.marketing ?? {}) },
+              loyalty: { ...prev.settings.loyalty, ...(data.settings.loyalty ?? {}) },
+              offer: { ...prev.settings.offer, ...(data.settings.offer ?? {}) },
+            }
+          : prev.settings,
       }));
     });
     return () => {
